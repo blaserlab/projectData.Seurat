@@ -99,6 +99,7 @@ test_that("saving never modifies the caller's object or its references", {
 
 test_that("native SaveSeuratRds() cannot represent a lazy layer (why it is not used)", {
   skip_if_no_seurat_stack()
+  skip_if_not_installed("fs")
   fx <- local_lazy_object()
   dest <- withr::local_tempdir()
   save_native(fx$object, file.path(dest, "object.rds"))

@@ -27,6 +27,6 @@ is_inside <- function(paths, dir) {
   }
 }
 
-missing_dependencies <- function(pkgs = c("SeuratObject", "BPCells", "fs")) {
+missing_dependencies <- function(pkgs = c("SeuratObject", "BPCells")) {
   pkgs[!vapply(pkgs, requireNamespace, NA, quietly = TRUE)]
 }

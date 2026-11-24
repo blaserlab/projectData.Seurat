@@ -13,7 +13,7 @@
 
 backing_dir <- "bpcells"
 backing_sidecar <- "backing.dcf"
-backing_format <- "2"
+backing_format <- "1"
 supported_leaves <- c("MatrixDir", "MatrixMem")
 
 # Layers of an assay as a named list, whatever the assay class.
@@ -203,7 +203,7 @@ write_backing_sidecar <- function(path, rels) {
             file = path)
 }
 
-# NULL if there is no sidecar (a format-1 resource); otherwise
+# NULL if there is no sidecar (not written by save_seurat_object()); otherwise
 # list(backing = <relative dirs>) or list(problem = <message>).
 read_backing_sidecar <- function(dir) {
   path <- file.path(dir, backing_sidecar)

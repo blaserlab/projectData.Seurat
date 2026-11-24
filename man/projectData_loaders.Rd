@@ -17,42 +17,30 @@ projectData loads this package's namespace (it does not attach it) the first
 time a resource that needs the loader is accessed.
 }
 \details{
-Each resource is a directory, \verb{extdata/<name>}, holding \code{object.rds} and the
-BPCells matrix directories it refers to. The manifest declares exactly one
-object per resource. Two layouts are opened:
+Each resource is a directory, \verb{extdata/<name>}, written by
+\code{\link[=save_seurat_object]{save_seurat_object()}}:
+
+\if{html}{\out{<div class="sourceCode">}}\preformatted{object.rds     the Seurat object, saved with saveRDS()
+backing.dcf    index of the backing directories
+bpcells/<id>/  one BPCells matrix directory per physical matrix
+}\if{html}{\out{</div>}}
+
+The leaves of every layer's BPCells operation graph in \code{object.rds} carry
+paths relative to the resource. The loader retargets those leaves to the
+resource's absolute location with \verb{BPCells::all_matrix_inputs<-}, which
+restores lazy operation graphs and shared backing exactly. Nothing from the
+file is evaluated, nothing is written or copied, and the working directory is
+never involved, so the installed files can be read-only.
 \itemize{
-\item \strong{Format 2}, written by \code{\link[=save_seurat_object]{save_seurat_object()}}: \code{backing.dcf} lists the
-backing directories (\verb{bpcells/<id>}), and the leaves of every layer's
-BPCells operation graph in \code{object.rds} carry paths relative to the
-resource. The loader retargets those leaves to the resource's absolute
-location with \verb{BPCells::all_matrix_inputs<-}, which restores lazy
-operation graphs and shared backing exactly. Nothing from the file is
-evaluated.
-\item \strong{Format 1}: an object saved with \code{SeuratObject::SaveSeuratRds(move = TRUE, relative = TRUE)} whose disk-backed layers are plain \code{MatrixDir}
-matrices. It is read through \code{SeuratObject::LoadSeuratRds()}. This format
-cannot represent lazy layers (they come back as the raw counts), so
-\code{\link[=save_seurat_object]{save_seurat_object()}} never writes it.
-\item \code{validate} checks the directory structure and path containment only. For
-format 2 this includes that every directory listed in \code{backing.dcf} exists
-and is a BPCells matrix, so a damaged installation is caught at
-registration. It does not read \code{object.rds} and never opens a matrix.
+\item \code{validate} checks the directory structure and path containment only,
+including that every directory listed in \code{backing.dcf} exists and is a
+BPCells matrix, so a damaged installation is caught at registration. It
+does not read \code{object.rds} and never opens a matrix.
 \item \code{open} errors, never returning a partial object, if any backing directory
-or layer is missing, unlisted, unreferenced, escaping the resource, or of
+is missing, unlisted, unreferenced, escaping the resource, or of
 unsupported storage.
 }
 }
-\section{Why \code{needs_work_dir} is \code{FALSE}}{
-
-\code{LoadSeuratRds()} resolves the relative layer paths stored by
-\code{SaveSeuratRds(relative = TRUE)} against \code{getwd()}. Called from any other
-directory it only warns and returns an object without its disk-backed
-layers. The loader therefore rewrites the layer paths to the absolute
-location of the resource in memory and hands the result to
-\code{LoadSeuratRds()} through a raw connection. Nothing is written, nothing is
-copied, and the working directory is never changed, so the installed files
-can be read-only.
-}
-
 \section{What the restored object references}{
 
 The returned object reads its BPCells layers lazily from the installed
