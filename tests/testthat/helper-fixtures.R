@@ -158,3 +158,83 @@ local_installed_seurat_pkg <- function(pkg = "seuratFixture", env = parent.frame
                      files = files, manifest = c("ManifestVersion: 1", manifest))
   list(lib = lib, pkg = pkg, expected = expected)
 }
+
+# Authoring fixtures ------------------------------------------------------
+
+# A Seurat object whose storage mirrors a real BPCells workflow:
+#   RNA/counts      MatrixDir A
+#   RNA/data        lazy log-normalization over A (shares A)
+#   RNA/scaled      lazy row-scaling of `data` over A (shares A)
+#   RNA/memlayer    in-memory dgCMatrix
+#   ADT/counts      MatrixDir B
+# i.e. five layers, four of them BPCells, two physical stores. Originals live
+# in `sandbox`, which the caller may checksum.
+local_lazy_object <- function(seed = 7, env = parent.frame()) {
+  sandbox <- withr::local_tempdir("seurat-originals-", .local_envir = env)
+  cells <- paste0("c", 1:12)
+  rna <- fixture_counts(seed, paste0("g-", 1:25), cells)
+  adt <- fixture_counts(seed + 1, paste0("a-", 1:4), cells)
+  dir_a <- BPCells::write_matrix_dir(as_dgc(rna), file.path(sandbox, "storeA"), compress = FALSE)
+  dir_b <- BPCells::write_matrix_dir(as_dgc(adt), file.path(sandbox, "storeB"), compress = FALSE)
+  norm <- log1p(BPCells::multiply_cols(dir_a, 1e4 / colSums(rna)))
+  scaled <- norm * 0.5 - 1
+  assay <- suppressWarnings(SeuratObject::CreateAssay5Object(counts = dir_a))
+  SeuratObject::LayerData(assay, "data") <- norm
+  SeuratObject::LayerData(assay, "scaled") <- scaled
+  SeuratObject::LayerData(assay, "memlayer") <- as_dgc(rna * 3)
+  obj <- suppressWarnings(SeuratObject::CreateSeuratObject(assay, project = "lazy"))
+  obj[["ADT"]] <- suppressWarnings(SeuratObject::CreateAssay5Object(counts = dir_b))
+  obj$group <- rep(c("a", "b"), 6)
+  emb <- matrix(seq_len(12 * 2) / 10, 12, 2, dimnames = list(cells, c("PC_1", "PC_2")))
+  obj[["pca"]] <- SeuratObject::CreateDimReducObject(emb, key = "PC_", assay = "RNA")
+  list(object = obj, sandbox = sandbox, rna = rna, adt = adt,
+       data = dense(norm), scaled = dense(scaled),
+       stores = file.path(sandbox, c("storeA", "storeB")))
+}
+
+# A disk-backed object with one plain counts layer.
+local_plain_object <- function(seed = 3, env = parent.frame()) {
+  sandbox <- withr::local_tempdir("seurat-plain-", .local_envir = env)
+  cells <- paste0("p", 1:12)
+  m <- fixture_counts(seed, paste0("h-", 1:40), cells)
+  d <- BPCells::write_matrix_dir(as_dgc(m), file.path(sandbox, "plainstore"), compress = FALSE)
+  obj <- suppressWarnings(SeuratObject::CreateSeuratObject(
+    suppressWarnings(SeuratObject::CreateAssay5Object(counts = d))))
+  list(object = obj, sandbox = sandbox, counts = m)
+}
+
+# An empty package source tree that R CMD INSTALL accepts.
+local_source_package <- function(name = "authorPkg", env = parent.frame()) {
+  root <- file.path(withr::local_tempdir("pkg-src-", .local_envir = env), name)
+  dir.create(root)
+  writeLines(c(paste("Package:", name), "Title: Author fixture", "Version: 1.0.0",
+               "Description: Synthetic fixture.", "License: GPL-3", "Author: fixture",
+               "Maintainer: fixture <f@example.com>", "LazyData: false"),
+             file.path(root, "DESCRIPTION"))
+  writeLines(character(), file.path(root, "NAMESPACE"))
+  root
+}
+
+install_source_package <- function(src, env = parent.frame()) {
+  lib <- withr::local_tempdir("pd-lib-", .local_envir = env)
+  out <- system2(file.path(R.home("bin"), "R"),
+                 c("CMD", "INSTALL", "--no-test-load", "-l", shQuote(lib), shQuote(src)),
+                 stdout = TRUE, stderr = TRUE)
+  name <- read.dcf(file.path(src, "DESCRIPTION"), "Package")[[1]]
+  if (!file.exists(file.path(lib, name, "DESCRIPTION"))) stop("install failed:\n", paste(out, collapse = "\n"))
+  lib
+}
+
+# Number of staging directories left in a package source tree.
+stage_dirs <- function(root) {
+  list.files(root, pattern = "^\\.projectData\\.Seurat-stage-", all.files = TRUE)
+}
+
+quiet_save <- function(...) suppressMessages(save_seurat_object(...))
+
+open_res <- function(dir) {
+  open_seurat_resource(descriptor_for(objects = "o"), paths_for(dir), list())$o
+}
+# The layer as a user sees it (with dimnames), through the SeuratObject accessor.
+layer <- function(obj, assay, lyr) SeuratObject::LayerData(obj[[assay]], layer = lyr)
+dirs_of <- function(m) classify_layer(m)$dirs

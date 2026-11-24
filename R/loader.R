@@ -6,19 +6,30 @@
 #' projectData loads this package's namespace (it does not attach it) the first
 #' time a resource that needs the loader is accessed.
 #'
-#' Each resource is a directory, `extdata/<name>`, holding `object.rds` (a
-#' Seurat v5 object saved with `SeuratObject::SaveSeuratRds(move = TRUE,
-#' relative = TRUE)`) and the BPCells matrix directories its layers refer to,
-#' as direct children of the resource directory. The manifest declares exactly
-#' one object per resource.
+#' Each resource is a directory, `extdata/<name>`, holding `object.rds` and the
+#' BPCells matrix directories it refers to. The manifest declares exactly one
+#' object per resource. Two layouts are opened:
 #'
-#' * `validate` checks the directory structure and path containment only. It
-#'   does not read `object.rds` and never opens a matrix.
-#' * `open` reads `object.rds`, checks the layer cache that
-#'   `SaveSeuratRds()` stored in it, and **errors** unless every cached layer
-#'   directory exists inside the resource. It then restores the object with
-#'   `SeuratObject::LoadSeuratRds()` and verifies that every cached layer is
-#'   back as a BPCells matrix.
+#' * **Format 2**, written by [save_seurat_object()]: `backing.dcf` lists the
+#'   backing directories (`bpcells/<id>`), and the leaves of every layer's
+#'   BPCells operation graph in `object.rds` carry paths relative to the
+#'   resource. The loader retargets those leaves to the resource's absolute
+#'   location with `BPCells::all_matrix_inputs<-`, which restores lazy
+#'   operation graphs and shared backing exactly. Nothing from the file is
+#'   evaluated.
+#' * **Format 1**: an object saved with `SeuratObject::SaveSeuratRds(move =
+#'   TRUE, relative = TRUE)` whose disk-backed layers are plain `MatrixDir`
+#'   matrices. It is read through `SeuratObject::LoadSeuratRds()`. This format
+#'   cannot represent lazy layers (they come back as the raw counts), so
+#'   [save_seurat_object()] never writes it.
+#'
+#' * `validate` checks the directory structure and path containment only. For
+#'   format 2 this includes that every directory listed in `backing.dcf` exists
+#'   and is a BPCells matrix, so a damaged installation is caught at
+#'   registration. It does not read `object.rds` and never opens a matrix.
+#' * `open` errors, never returning a partial object, if any backing directory
+#'   or layer is missing, unlisted, unreferenced, escaping the resource, or of
+#'   unsupported storage.
 #'
 #' @section Why `needs_work_dir` is `FALSE`:
 #' `LoadSeuratRds()` resolves the relative layer paths stored by
@@ -70,6 +81,10 @@ resource_structure_problems <- function(dir) {
     return(paste0("entries resolve outside the resource directory: ",
                   paste(escaping, collapse = ", ")))
   }
+  sidecar <- read_backing_sidecar(dir)
+  if (!is.null(sidecar)) {
+    return(format2_structure_problems(dir, sidecar))
+  }
   children <- list.dirs(dir, recursive = FALSE, full.names = TRUE)
   is_matrix_dir <- vapply(children, function(d) {
     all(file.exists(file.path(d, c("storage_order", "version"))))
@@ -77,6 +92,26 @@ resource_structure_problems <- function(dir) {
   if (!any(is_matrix_dir)) {
     return(paste0("the resource contains no BPCells matrix directory; ",
                   "only disk-backed objects are supported"))
+  }
+  character()
+}
+
+# Format 2 (written by save_seurat_object()): the sidecar lists every backing
+# directory, so a missing or damaged one is detected here without reading the
+# object.
+format2_structure_problems <- function(dir, sidecar) {
+  if (!is.null(sidecar$problem)) return(sidecar$problem)
+  full <- file.path(dir, sidecar$backing)
+  gone <- sidecar$backing[!dir.exists(full)]
+  if (length(gone)) {
+    return(paste0("missing backing director", if (length(gone) > 1L) "ies" else "y", ": ",
+                  paste(gone, collapse = ", ")))
+  }
+  damaged <- sidecar$backing[!vapply(full, function(d) {
+    all(file.exists(file.path(d, c("storage_order", "version"))))
+  }, NA)]
+  if (length(damaged)) {
+    return(paste0("not a BPCells matrix directory: ", paste(damaged, collapse = ", ")))
   }
   character()
 }
@@ -106,7 +141,10 @@ validate_seurat_resource <- function(descriptor, root, context) {
 # open -------------------------------------------------------------------
 
 open_seurat_resource <- function(descriptor, paths, context) {
-  missing <- missing_dependencies()
+  format2 <- is_scalar_string(paths$source) &&
+    file.exists(file.path(paths$source, backing_sidecar))
+  missing <- missing_dependencies(if (format2) c("SeuratObject", "BPCells") else
+                                    c("SeuratObject", "BPCells", "fs"))
   if (length(missing)) {
     seurat_abort(
       paste0("Package(s) ", paste0("'", missing, "'", collapse = ", "),
@@ -139,6 +177,11 @@ open_seurat_resource <- function(descriptor, paths, context) {
     seurat_abort(paste0("'", resource_rds, "' of resource '", descriptor$resource,
                         "' is not a Seurat object."),
                  "projectData.Seurat_resource_error")
+  }
+  if (format2) {
+    restored <- rebase_backing(object, res_dir, read_backing_sidecar(res_dir)$backing,
+                               descriptor$resource)
+    return(stats::setNames(list(restored), object_name))
   }
   cache <- checked_layer_cache(object, res_dir, descriptor$resource)
 
@@ -244,4 +287,50 @@ verify_layers <- function(restored, cache, resource, load_warnings) {
     )
   }
   invisible(TRUE)
+}
+
+# Format 2 restore: every BPCells leaf of every layer carries a path relative
+# to the resource. Retargeting the leaves to the absolute resource location
+# restores the whole operation graph, and layers that shared a directory still
+# share it. Nothing is evaluated from the file, nothing is written, and no
+# working directory is involved.
+rebase_backing <- function(object, res_dir, backing, resource) {
+  fail <- function(...) {
+    seurat_abort(paste0("Cannot open Seurat resource '", resource, "': ", ...),
+                 "projectData.Seurat_resource_error")
+  }
+  used <- character()
+  rebase_leaf <- function(leaf) {
+    rel <- leaf@dir
+    if (!is_scalar_string(rel) || !is_plain_relative(rel)) {
+      fail("a layer refers to a backing path that is not a plain relative path: ",
+           format(rel)[1L])
+    }
+    if (!rel %in% backing) {
+      fail("a layer refers to '", rel, "', which is not listed in ", backing_sidecar)
+    }
+    full <- file.path(res_dir, rel)
+    if (!dir.exists(full) || !is_inside(full, res_dir)) {
+      fail("backing directory '", rel, "' is missing or resolves outside the resource")
+    }
+    used <<- c(used, rel)
+    leaf@dir <- full
+    leaf
+  }
+  restored <- map_bpcells_layers(object, function(m, assay, layer) {
+    leaves <- BPCells::all_matrix_inputs(m)
+    unsupported <- setdiff(vapply(leaves, function(l) class(l)[1L], ""), supported_leaves)
+    if (length(unsupported)) {
+      fail("layer ", assay, "/", layer, " is built on unsupported storage (",
+           paste(unsupported, collapse = ", "), ")")
+    }
+    retarget_leaves(m, rebase_leaf)
+  })
+  unreferenced <- setdiff(backing, used)
+  if (length(unreferenced)) {
+    fail("backing director", if (length(unreferenced) > 1L) "ies" else "y", " ",
+         paste(unreferenced, collapse = ", "), " listed in ", backing_sidecar,
+         " but not referenced by any layer")
+  }
+  restored
 }

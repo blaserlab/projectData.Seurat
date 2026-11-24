@@ -6,7 +6,7 @@
 \alias{projectData.Seurat-package}
 \title{projectData.Seurat: 'projectData' Adapter for Disk-Backed 'Seurat' Objects}
 \description{
-A loader for the 'projectData' adapter framework. It restores a saved 'Seurat' v5 object whose assay layers are 'BPCells' on-disk matrices from an installed data package, on first access, without attaching 'Seurat' or 'projectData' to the search path and without writing to the installed package.
+A loader for the 'projectData' adapter framework. It restores a saved 'Seurat' v5 object whose assay layers are 'BPCells' on-disk matrices from an installed data package, on first access, without attaching 'Seurat' or 'projectData' to the search path and without writing to the installed package. For data package authors, it saves such an object with its lazy 'BPCells' operations and shared backing preserved, and registers it in the package's 'projectData' manifest.
 }
 \seealso{
 Useful links:

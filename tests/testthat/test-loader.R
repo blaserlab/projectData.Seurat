@@ -246,3 +246,92 @@ test_that("a cache saved under a namespace-qualified key is diagnosed", {
   expect_error(open_seurat_resource(descriptor_for(), paths_for(fx$dir), list()),
                "SeuratObject::SaveSeuratRds.*ignores", class = "projectData.Seurat_resource_error")
 })
+
+# Format 2 (written by save_seurat_object()) ---------------------------------
+
+saved_resource <- function(env = parent.frame()) {
+  fx <- local_lazy_object(env = env)
+  pkg <- local_source_package(env = env)
+  res <- quiet_save(fx$object, "lazyobj", pkg)
+  list(dir = res$directory, fx = fx)
+}
+
+test_that("validate detects a missing or damaged backing store without reading the object", {
+  skip_if_no_seurat_stack()
+  r <- saved_resource()
+  root <- dirname(r$dir)
+  d <- descriptor_for(source = "lazyobj")
+  expect_true(validate_seurat_resource(d, root, list()))
+  writeLines("not an rds", file.path(r$dir, "object.rds"))
+  expect_true(validate_seurat_resource(d, root, list()))
+
+  unlink(file.path(r$dir, "bpcells/ADT_counts/storage_order"))
+  expect_match(validate_seurat_resource(d, root, list()), "not a BPCells matrix directory")
+  unlink(file.path(r$dir, "bpcells/ADT_counts"), recursive = TRUE)
+  expect_match(validate_seurat_resource(d, root, list()), "missing backing directory: bpcells/ADT_counts")
+})
+
+test_that("a malformed backing index is refused", {
+  skip_if_no_seurat_stack()
+  r <- saved_resource()
+  root <- dirname(r$dir)
+  d <- descriptor_for(source = "lazyobj")
+  sidecar <- file.path(r$dir, "backing.dcf")
+  for (bad in list(c("FormatVersion: 9", "Backing: bpcells/RNA_counts"),
+                   c("FormatVersion: 2", "Backing: ../elsewhere"),
+                   c("FormatVersion: 2", "Backing: /abs"),
+                   c("FormatVersion: 2", "Backing: bpcells/RNA_counts, bpcells/RNA_counts"),
+                   "garbage")) {
+    writeLines(bad, sidecar)
+    expect_type(validate_seurat_resource(d, root, list()), "character")
+  }
+})
+
+test_that("open of a format-2 resource errors on tampered references", {
+  skip_if_no_seurat_stack()
+  r <- saved_resource()
+  rds <- file.path(r$dir, "object.rds")
+  original <- readRDS(rds)
+  retarget_all <- function(to) {
+    obj <- map_bpcells_layers(original, function(m, assay, layer) {
+      retarget_leaves(m, function(l) { l@dir <- to; l })
+    })
+    saveRDS(obj, rds)
+  }
+  retarget_all("../outside")
+  expect_error(open_seurat_resource(descriptor_for(), paths_for(r$dir), list()),
+               "plain relative path", class = "projectData.Seurat_resource_error")
+  retarget_all("bpcells/unlisted")
+  expect_error(open_seurat_resource(descriptor_for(), paths_for(r$dir), list()),
+               "not listed in backing.dcf", class = "projectData.Seurat_resource_error")
+  retarget_all("bpcells/RNA_counts")
+  # ADT_counts is listed but no layer uses it now.
+  expect_error(open_seurat_resource(descriptor_for(), paths_for(r$dir), list()),
+               "not referenced by any layer", class = "projectData.Seurat_resource_error")
+  saveRDS(original, rds)
+  expect_s4_class(open_seurat_resource(descriptor_for(), paths_for(r$dir), list())$obj, "Seurat")
+})
+
+test_that("a symlinked backing directory leaving the resource is refused by validate", {
+  skip_on_os("windows")
+  skip_if_no_seurat_stack()
+  r <- saved_resource()
+  outside <- withr::local_tempdir()
+  file.copy(file.path(r$dir, "bpcells/ADT_counts"), outside, recursive = TRUE)
+  unlink(file.path(r$dir, "bpcells/ADT_counts"), recursive = TRUE)
+  file.symlink(file.path(outside, "ADT_counts"), file.path(r$dir, "bpcells/ADT_counts"))
+  expect_match(validate_seurat_resource(descriptor_for(source = "lazyobj"), dirname(r$dir), list()),
+               "outside the resource")
+})
+
+test_that("opening a format-2 resource changes no options, cwd or search path", {
+  skip_if_no_seurat_stack()
+  r <- saved_resource()
+  opts <- options()
+  search_before <- search()
+  cwd <- getwd()
+  open_seurat_resource(descriptor_for(), paths_for(r$dir), list())
+  expect_identical(options(), opts)
+  expect_identical(search(), search_before)
+  expect_identical(getwd(), cwd)
+})

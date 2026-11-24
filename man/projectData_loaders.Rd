@@ -17,18 +17,28 @@ projectData loads this package's namespace (it does not attach it) the first
 time a resource that needs the loader is accessed.
 }
 \details{
-Each resource is a directory, \verb{extdata/<name>}, holding \code{object.rds} (a
-Seurat v5 object saved with \code{SeuratObject::SaveSeuratRds(move = TRUE, relative = TRUE)}) and the BPCells matrix directories its layers refer to,
-as direct children of the resource directory. The manifest declares exactly
-one object per resource.
+Each resource is a directory, \verb{extdata/<name>}, holding \code{object.rds} and the
+BPCells matrix directories it refers to. The manifest declares exactly one
+object per resource. Two layouts are opened:
 \itemize{
-\item \code{validate} checks the directory structure and path containment only. It
-does not read \code{object.rds} and never opens a matrix.
-\item \code{open} reads \code{object.rds}, checks the layer cache that
-\code{SaveSeuratRds()} stored in it, and \strong{errors} unless every cached layer
-directory exists inside the resource. It then restores the object with
-\code{SeuratObject::LoadSeuratRds()} and verifies that every cached layer is
-back as a BPCells matrix.
+\item \strong{Format 2}, written by \code{\link[=save_seurat_object]{save_seurat_object()}}: \code{backing.dcf} lists the
+backing directories (\verb{bpcells/<id>}), and the leaves of every layer's
+BPCells operation graph in \code{object.rds} carry paths relative to the
+resource. The loader retargets those leaves to the resource's absolute
+location with \verb{BPCells::all_matrix_inputs<-}, which restores lazy
+operation graphs and shared backing exactly. Nothing from the file is
+evaluated.
+\item \strong{Format 1}: an object saved with \code{SeuratObject::SaveSeuratRds(move = TRUE, relative = TRUE)} whose disk-backed layers are plain \code{MatrixDir}
+matrices. It is read through \code{SeuratObject::LoadSeuratRds()}. This format
+cannot represent lazy layers (they come back as the raw counts), so
+\code{\link[=save_seurat_object]{save_seurat_object()}} never writes it.
+\item \code{validate} checks the directory structure and path containment only. For
+format 2 this includes that every directory listed in \code{backing.dcf} exists
+and is a BPCells matrix, so a damaged installation is caught at
+registration. It does not read \code{object.rds} and never opens a matrix.
+\item \code{open} errors, never returning a partial object, if any backing directory
+or layer is missing, unlisted, unreferenced, escaping the resource, or of
+unsupported storage.
 }
 }
 \section{Why \code{needs_work_dir} is \code{FALSE}}{
