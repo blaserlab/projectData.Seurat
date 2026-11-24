@@ -1,3 +1,8 @@
 ^projectData\.Seurat\.Rproj$
 ^\.Rproj\.user$
 ^LICENSE\.md$
+^AGENTS\.md$
+^AGENTS\.local\.md$
+^library_catalogs$
+^inst/data-raw$
+^cran-comments\.md$

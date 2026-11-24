@@ -1,12 +1,22 @@
 Package: projectData.Seurat
-Title: What the Package Does (One Line, Title Case)
-Version: 0.0.0.9000
+Title: 'projectData' Adapter for Disk-Backed 'Seurat' Objects
+Version: 0.0.0.9001
 Authors@R: 
-    person("First", "Last", , "first.last@example.com", role = c("aut", "cre"))
-Description: What the package does (one paragraph).
+    person("Brad", "Blaser", , "bradley.blaser@osumc.edu", role = c("aut", "cre", "cph"),
+           comment = c(ORCID = "0000-0002-3168-5423"))
+Description: A loader for the 'projectData' adapter framework. It restores a
+    saved 'Seurat' v5 object whose assay layers are 'BPCells' on-disk matrices
+    from an installed data package, on first access, without attaching
+    'Seurat' or 'projectData' to the search path and without writing to the
+    installed package.
 License: MIT + file LICENSE
+URL: https://github.com/blaserlab/projectData.Seurat
+BugReports: https://github.com/blaserlab/projectData.Seurat/issues
+Depends: R (>= 4.1.0)
+Imports: methods, projectData (>= 0.1.0)
+Suggests: BPCells, fs, Matrix, SeuratObject (>= 5.0.0), testthat (>= 3.2.0),
+    withr (>= 2.5.0)
+Config/testthat/edition: 3
 Config/roxygen2/version: 8.1.1
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-URL: https://github.com/blaserlab/projectData.Seurat
-BugReports: https://github.com/blaserlab/projectData.Seurat/issues
