@@ -99,8 +99,10 @@ discover_seurat_resources <- function(package_dir) {
 }
 
 # A directory is a candidate when it carries an `object.rds` or the backing
-# sidecar. Whether it is a complete resource is decided by the loader's
-# validation.
+# sidecar. This is discovery only: it decides what is *looked at* (and whether a
+# manifest may list it), never what may be replaced or deleted. Whether it is a
+# complete resource is decided by the loader's validation, and whether it may be
+# overwritten by resource_ownership() in save_commit.R.
 looks_like_seurat_save <- function(dir) {
   any(file.exists(file.path(dir, c(resource_rds, backing_sidecar))))
 }

@@ -30,3 +30,10 @@ is_inside <- function(paths, dir) {
 missing_dependencies <- function(pkgs = c("SeuratObject", "BPCells")) {
   pkgs[!vapply(pkgs, requireNamespace, NA, quietly = TRUE)]
 }
+
+# TRUE for symbolic links (including dangling ones; on Windows also junctions
+# that R can read). Sys.readlink() gives NA, not "", for paths that do not exist.
+is_symlink <- function(paths) {
+  link <- Sys.readlink(paths)
+  !is.na(link) & nzchar(link)
+}

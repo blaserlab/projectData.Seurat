@@ -69,6 +69,96 @@ store_files <- function(path) {
   stats::setNames(as.numeric(sizes), files)
 }
 
+# Entries of a BPCells matrix directory that may not be copied. A matrix
+# directory is flat: regular files only. Symbolic links are refused outright,
+# whether they point inside, outside or nowhere, because copying follows them
+# and would put files from elsewhere into the resource (verified: file.copy()
+# of a directory containing links copies what they point to). The directory
+# itself may be reached through a link; it is judged by its resolved location.
+# Base R cannot tell a regular file from a FIFO or device node, so those are
+# not detected (a documented limitation).
+store_entry_problems <- function(path) {
+  entries <- list.files(path, all.files = TRUE, no.. = TRUE, include.dirs = TRUE)
+  problems <- character()
+  for (e in entries) {
+    full <- file.path(path, e)
+    if (is_symlink(full)) {
+      kind <- if (!file.exists(full)) {
+        "a dangling symbolic link"
+      } else if (!is_inside(full, path)) {
+        "a symbolic link that leaves the directory"
+      } else {
+        "a symbolic link"
+      }
+      problems <- c(problems, paste0("'", e, "' is ", kind))
+    } else if (dir.exists(full)) {
+      problems <- c(problems, paste0("'", e, "' is a nested directory"))
+    }
+  }
+  if (length(problems)) {
+    problems <- paste0("backing directory ", path, ": ", problems,
+                       "; a BPCells matrix directory must contain regular files only")
+  }
+  problems
+}
+
+# Matrices (or other external references) hidden outside the assay layers:
+# object-level `misc`, `tools` and `commands`, the `misc` of assays and
+# reductions, and list columns of the cell metadata. BPCells matrices on disk,
+# on unsupported storage, or DelayedArrays there would be serialized with the
+# author's paths and dangle after installation, and nothing here restores them.
+# Plain data (numbers, strings, in-memory matrices) is fine. The walk is
+# bounded and reads no matrix values. Not examined: file paths held as plain
+# strings (in commands, misc, ...), which cannot be told from other text.
+hidden_reference_problems <- function(object, max_nodes = 5000L, max_depth = 8L) {
+  found <- character()
+  nodes <- 0L
+  walk <- function(x, where, depth) {
+    nodes <<- nodes + 1L
+    if (nodes > max_nodes || depth > max_depth) return(invisible())
+    if (methods::is(x, "IterableMatrix")) {
+      info <- classify_layer(x)
+      if (!identical(info$kind, "memory")) {
+        found <<- c(found, paste0(where, ": a BPCells matrix (",
+                                  if (identical(info$kind, "bpcells")) "on disk" else "unsupported storage",
+                                  ") outside the assay layers"))
+      }
+    } else if (methods::is(x, "DelayedArray")) {
+      found <<- c(found, paste0(where, ": a DelayedArray, which can reference external files"))
+    } else if (methods::is(x, "Matrix") || is.atomic(x) || is.function(x) || is.environment(x)) {
+      NULL
+    } else if (is.list(x)) {
+      for (i in seq_along(x)) {
+        walk(x[[i]], paste0(where, "$", names(x)[i] %||% paste0("[[", i, "]]")), depth + 1L)
+      }
+    } else if (isS4(x)) {
+      for (s in methods::slotNames(x)) {
+        walk(methods::slot(x, s), paste0(where, "@", s), depth + 1L)
+      }
+    }
+    invisible()
+  }
+  get_slot <- function(x, s) tryCatch(methods::slot(x, s), error = function(e) NULL)
+  tools <- get_slot(object, "tools")
+  tools <- tools[!grepl("SaveSeuratRds$", names(tools))]
+  walk(get_slot(object, "misc"), "object@misc", 0L)
+  walk(tools, "object@tools", 0L)
+  walk(get_slot(object, "commands"), "object@commands", 0L)
+  meta <- get_slot(object, "meta.data")
+  if (is.data.frame(meta)) {
+    for (col in names(meta)[!vapply(meta, is.atomic, NA)]) {
+      walk(meta[[col]], paste0("meta.data$", col), 0L)
+    }
+  }
+  for (a in SeuratObject::Assays(object)) {
+    walk(get_slot(object[[a]], "misc"), paste0("assay '", a, "' misc"), 0L)
+  }
+  for (r in SeuratObject::Reductions(object)) {
+    walk(get_slot(object[[r]], "misc"), paste0("reduction '", r, "' misc"), 0L)
+  }
+  found
+}
+
 safe_id <- function(x) gsub("[^A-Za-z0-9_]+", "_", x)
 
 # Complete inventory of the physical backing of `object`. Returns
@@ -122,6 +212,10 @@ inventory_backing <- function(object) {
   if (length(not_matrix)) {
     problems <- c(problems, paste0("not a BPCells matrix directory: ", not_matrix))
   }
+  for (d in setdiff(all_dirs, not_matrix)) {
+    problems <- c(problems, store_entry_problems(d))
+  }
+  problems <- c(problems, hidden_reference_problems(object))
   nested <- vapply(all_dirs, function(d) {
     any(vapply(setdiff(all_dirs, d), function(o) is_inside(d, o), NA))
   }, NA)
@@ -238,13 +332,46 @@ operation_signature <- function(m) {
   sub("(directory) .*$", "\\1", lines)
 }
 
-# A few columns of a matrix, densified.
-sample_values <- function(m, n = 4L) {
-  cols <- unique(round(seq(1, ncol(m), length.out = min(n, ncol(m)))))
-  withCallingHandlers(
+# The operation graph of a BPCells matrix as plain nested values: for every
+# node its class and all slots (parameters, scale and shift vectors, dims,
+# dimnames, flags), with the directory of each MatrixDir leaf left out, so graphs
+# that differ only in where the leaves live compare equal. Only generic S4
+# introspection is used, no BPCells internals. Compared with identical(). Where
+# each leaf lives is checked separately (store identity), so sharing is covered.
+operation_graph <- function(m) {
+  walk <- function(x) {
+    if (methods::is(x, "IterableMatrix")) {
+      slots <- methods::slotNames(x)
+      if (methods::is(x, "MatrixDir")) slots <- setdiff(slots, "dir")
+      list(class = class(x)[1L],
+           slots = stats::setNames(lapply(slots, function(s) walk(methods::slot(x, s))), slots))
+    } else if (is.list(x)) {
+      lapply(x, walk)
+    } else {
+      x
+    }
+  }
+  walk(m)
+}
+
+# Values of a layer used to compare the original with the restored one: all of
+# them when the matrix is small (at most `full_max` entries), otherwise a few
+# columns spread across it, so a large matrix is never read in full.
+# `attr(, "coverage")` says which.
+sample_values <- function(m, n = 4L, full_max = 1e6) {
+  complete <- as.numeric(nrow(m)) * ncol(m) <= full_max
+  cols <- if (complete) {
+    seq_len(ncol(m))
+  } else {
+    unique(round(seq(1, ncol(m), length.out = min(n, ncol(m)))))
+  }
+  out <- withCallingHandlers(
     as.matrix(m[, cols, drop = FALSE]),
     warning = function(w) {
       if (grepl("dense matrix", conditionMessage(w), fixed = TRUE)) invokeRestart("muffleWarning")
     }
   )
+  attr(out, "coverage") <- if (complete) "complete" else
+    paste0("sampled (", length(cols), " of ", ncol(m), " columns)")
+  out
 }

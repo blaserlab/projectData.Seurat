@@ -114,7 +114,7 @@ test_that("native SaveSeuratRds() cannot represent a lazy layer (why it is not u
 test_that("a real Seurat workflow (NormalizeData, ScaleData) round-trips with one store", {
   skip_if_no_seurat_stack()
   skip_if_not_installed("Seurat")
-  p <- local_plain_object(seed = 5)
+  p <- local_plain_object(seed = 5, n_cells = 80, n_genes = 300)
   obj <- suppressWarnings(suppressMessages({
     o <- Seurat::NormalizeData(p$object, verbose = FALSE)
     o <- Seurat::FindVariableFeatures(o, nfeatures = 10, verbose = FALSE)

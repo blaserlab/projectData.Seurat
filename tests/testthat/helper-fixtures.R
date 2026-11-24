@@ -126,10 +126,13 @@ local_lazy_object <- function(seed = 7, env = parent.frame()) {
 }
 
 # A disk-backed object with one plain counts layer.
-local_plain_object <- function(seed = 3, env = parent.frame()) {
+# Seurat's VST (FindVariableFeatures) fits a loess that is degenerate on very
+# small matrices ("span too small", then NaN inside BPCells::min_by_row), so
+# tests that run it ask for a larger `n_cells` and `n_genes`.
+local_plain_object <- function(seed = 3, n_cells = 12, n_genes = 40, env = parent.frame()) {
   sandbox <- withr::local_tempdir("seurat-plain-", .local_envir = env)
-  cells <- paste0("p", 1:12)
-  m <- fixture_counts(seed, paste0("h-", 1:40), cells)
+  cells <- paste0("p", seq_len(n_cells))
+  m <- fixture_counts(seed, paste0("h-", seq_len(n_genes)), cells)
   d <- BPCells::write_matrix_dir(as_dgc(m), file.path(sandbox, "plainstore"), compress = FALSE)
   obj <- suppressWarnings(SeuratObject::CreateSeuratObject(
     suppressWarnings(SeuratObject::CreateAssay5Object(counts = d))))
@@ -171,3 +174,118 @@ open_res <- function(dir) {
 # The layer as a user sees it (with dimnames), through the SeuratObject accessor.
 layer <- function(obj, assay, lyr) SeuratObject::LayerData(obj[[assay]], layer = lyr)
 dirs_of <- function(m) classify_layer(m)$dirs
+
+# The lazy object plus the Seurat components a scientist expects to survive:
+# cell and feature metadata (several types), non-default identity levels,
+# reductions with loadings and stdev, variable features, a Graph, a Neighbor,
+# object-level and reduction-level `misc`. Built with public SeuratObject APIs.
+local_rich_object <- function(seed = 7, env = parent.frame()) {
+  fx <- local_lazy_object(seed, env = env)
+  obj <- fx$object
+  cells <- colnames(obj)
+  feats <- rownames(obj[["RNA"]])
+  set.seed(seed + 100)
+
+  obj$score <- seq_along(cells) / 3
+  obj$celltype <- factor(rep(c("T", "B", "NK"), 4), levels = c("NK", "T", "B"))
+  obj$flag <- rep(c(TRUE, FALSE, NA), 4)
+  obj$label <- paste0("cell_", cells)
+
+  for (assay in c("RNA", "ADT")) {
+    a <- obj[[assay]]
+    f <- rownames(a)
+    a[[]] <- data.frame(feature_class = rep(c("x", "y"), length.out = length(f)),
+                        feature_score = seq_along(f) * 1.5, row.names = f)
+    obj[[assay]] <- a
+  }
+  SeuratObject::Idents(obj) <- obj$celltype
+
+  emb <- matrix(rnorm(24), 12, 2, dimnames = list(cells, c("PC_1", "PC_2")))
+  load <- matrix(rnorm(2 * length(feats)), length(feats), 2, dimnames = list(feats, c("PC_1", "PC_2")))
+  obj[["pca"]] <- SeuratObject::CreateDimReducObject(
+    emb, loadings = load, stdev = c(2.5, 1.5), key = "PC_", assay = "RNA",
+    misc = list(note = "pca misc"))
+  obj[["umap"]] <- SeuratObject::CreateDimReducObject(
+    matrix(rnorm(24), 12, 2, dimnames = list(cells, c("UMAP_1", "UMAP_2"))),
+    key = "UMAP_", assay = "RNA")
+  SeuratObject::VariableFeatures(obj, assay = "RNA") <- feats[c(3, 1, 7)]
+  SeuratObject::VariableFeatures(obj, assay = "ADT") <- rownames(obj[["ADT"]])[2:1]
+
+  adj <- Matrix::sparseMatrix(i = c(1, 2, 3, 12), j = c(2, 3, 1, 1), x = c(.5, .25, 1, .125),
+                              dims = c(12, 12), dimnames = list(cells, cells))
+  g <- SeuratObject::as.Graph(adj)
+  SeuratObject::DefaultAssay(g) <- "RNA"
+  obj[["RNA_snn"]] <- g
+  obj[["nn"]] <- methods::new(
+    "Neighbor", nn.idx = matrix(c(1:12, c(2:12, 1)), 12, 2),
+    nn.dist = matrix(runif(24), 12, 2), alg.info = list(metric = "euclidean"),
+    cell.names = cells)
+  SeuratObject::Misc(obj, "run_info") <- list(seed = 4L, when = "today", nested = list(a = 1:3))
+  SeuratObject::DefaultAssay(obj) <- "RNA"
+  c(list(object = obj), fx[setdiff(names(fx), "object")])
+}
+
+# Compares the components that matter scientifically, through public
+# accessors. Not identical(): backing paths are expected to differ.
+expect_components_preserved <- function(restored, original) {
+  expect_s4_class(restored, "Seurat")
+  expect_identical(SeuratObject::Cells(restored), SeuratObject::Cells(original))
+  expect_identical(SeuratObject::Project(restored), SeuratObject::Project(original))
+  expect_identical(SeuratObject::DefaultAssay(restored), SeuratObject::DefaultAssay(original))
+  expect_identical(SeuratObject::Assays(restored), SeuratObject::Assays(original))
+  expect_identical(dim(restored), dim(original))
+  expect_equal(restored[[]], original[[]])
+  expect_identical(levels(restored$celltype), levels(original$celltype))
+  expect_identical(SeuratObject::Idents(restored), SeuratObject::Idents(original))
+  expect_identical(SeuratObject::Misc(restored), SeuratObject::Misc(original))
+
+  for (assay in SeuratObject::Assays(original)) {
+    expect_identical(class(restored[[assay]]), class(original[[assay]]))
+    expect_identical(SeuratObject::Layers(restored[[assay]]), SeuratObject::Layers(original[[assay]]))
+    expect_identical(rownames(restored[[assay]]), rownames(original[[assay]]))
+    expect_equal(restored[[assay]][[]], original[[assay]][[]])
+    expect_identical(SeuratObject::VariableFeatures(restored, assay = assay),
+                     SeuratObject::VariableFeatures(original, assay = assay))
+    expect_identical(SeuratObject::Key(restored[[assay]]), SeuratObject::Key(original[[assay]]))
+  }
+
+  expect_identical(SeuratObject::Reductions(restored), SeuratObject::Reductions(original))
+  for (r in SeuratObject::Reductions(original)) {
+    a <- restored[[r]]
+    b <- original[[r]]
+    expect_identical(class(a), class(b))
+    expect_equal(SeuratObject::Embeddings(a), SeuratObject::Embeddings(b))
+    expect_equal(SeuratObject::Loadings(a), SeuratObject::Loadings(b))
+    expect_equal(SeuratObject::Stdev(a), SeuratObject::Stdev(b))
+    expect_identical(SeuratObject::Key(a), SeuratObject::Key(b))
+    expect_identical(SeuratObject::DefaultAssay(a), SeuratObject::DefaultAssay(b))
+    expect_identical(SeuratObject::Misc(a), SeuratObject::Misc(b))
+  }
+
+  expect_identical(SeuratObject::Graphs(restored), SeuratObject::Graphs(original))
+  for (g in SeuratObject::Graphs(original)) {
+    expect_s4_class(restored[[g]], "Graph")
+    expect_equal(as.matrix(restored[[g]]), as.matrix(original[[g]]))
+    expect_identical(SeuratObject::DefaultAssay(restored[[g]]), SeuratObject::DefaultAssay(original[[g]]))
+  }
+  expect_identical(SeuratObject::Neighbors(restored), SeuratObject::Neighbors(original))
+  for (n in SeuratObject::Neighbors(original)) {
+    for (s in c("nn.idx", "nn.dist", "alg.info", "cell.names")) {
+      expect_equal(methods::slot(restored[[n]], s), methods::slot(original[[n]], s))
+    }
+  }
+}
+
+# A state is "untouched" when every file, and the directory layout, is the same
+# and no stage was left behind.
+tree_state <- function(pkg) {
+  list(md5 = tree_md5(pkg),
+       dirs = list.files(pkg, recursive = TRUE, all.files = TRUE, include.dirs = TRUE),
+       links = Sys.readlink(list.files(pkg, recursive = TRUE, all.files = TRUE,
+                                       include.dirs = TRUE, full.names = TRUE)))
+}
+expect_untouched <- function(pkg, state) {
+  expect_identical(tree_state(pkg), state)
+  expect_length(stage_dirs(pkg), 0)
+}
+

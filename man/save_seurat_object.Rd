@@ -20,7 +20,8 @@ the object that \code{\link[projectData:data_attach]{projectData::data_attach()}
 \value{
 Invisibly, a list with \code{name}, \code{package}, \code{directory}, \code{placeholder},
 \code{manifest}, \code{manifest_status}, \code{replaced}, \code{removed_stale}, \code{layers} (one
-row per layer: \code{assay}, \code{layer}, \code{kind}, \code{n_stores}, \code{stores}) and
+row per layer: \code{assay}, \code{layer}, \code{kind}, \code{n_stores}, \code{stores},
+\code{values_compared}) and
 \code{backing} (one row per physical store: \code{id}, \code{source}, \code{path}, \code{files},
 \code{bytes}, \code{layers}).
 }
@@ -76,38 +77,113 @@ At least one layer must be backed by a BPCells \code{MatrixDir}. Refused, with a
 error of class \code{projectData.Seurat_unsupported_storage} listing every
 offending assay and layer: leaves other than \code{MatrixDir} and \code{MatrixMem}
 (HDF5, anndata, ...), \code{DelayedArray} and other matrix classes, BPCells
-matrices inside a v3 \code{Assay}, spatial images, nested backing directories, and
-backing directories that do not exist or are not BPCells directories. An
-object that is not disk-backed at all is refused too; ordinary in-memory
-objects belong in an ordinary \code{.rda} dataset. Backing directories inside the
-resource being replaced are also refused, since replacing it would delete
-them under the object.
+matrices inside a v3 \code{Assay}, spatial images, backing directories that do not
+exist or are not BPCells directories, nested backing directories, and
+BPCells or \code{DelayedArray} matrices hidden outside the assay layers (in the
+\code{misc}, \code{tools} or \code{commands} of the object, or the \code{misc} of an assay or
+reduction), which would be stored with the author's paths and dangle after
+installation. An object that is not disk-backed at all is refused too;
+ordinary in-memory objects belong in an ordinary \code{.rda} dataset. Backing
+directories inside the resource being replaced are also refused, since
+replacing it would delete them under the object.
+
+Not examined: file paths held as plain text anywhere in the object (they
+cannot be told from other strings), and anything in a slot other than those
+listed. Such strings are stored as they are and are not rewritten.
+}
+
+\section{Filesystem containment}{
+
+The backing directories named by the object are the \emph{external sources being
+imported}; they are read, never written, moved or deleted. A source
+directory may itself be reached through a symbolic link (it is judged by its
+resolved location), but \strong{inside it} only regular files are accepted: any
+symbolic link (to the inside, the outside, or nowhere) and any nested
+directory is refused. This is deliberate: copying follows links, so a link
+would put a file from elsewhere into the resource. Entries are examined when
+the object is inventoried, again immediately before each copy, and the
+copies are examined afterwards. A source that contains the package being
+written to is refused. Destinations are plain \verb{bpcells/<id>} names generated
+from assay and layer names and must resolve inside the staged resource; all
+writing happens in a hidden stage directory in the package root. FIFOs and
+device files cannot be recognized from base R and are not detected.
 }
 
 \section{Verification before committing}{
 
-The staged resource is checked, and nothing is committed on failure: it passes
-the loader's \code{validate}; it contains only \code{object.rds}, \code{backing.dcf} and one
-directory per physical store, with file names and sizes identical to the
-originals; the originals' file sizes and times are unchanged; it opens
-through the loader without writing to the resource; and every layer comes
-back with the same class, dimensions, dimnames, queued operations, sampled
-values and backing relationships (which store each leaf uses), with
-in-memory layers, metadata and cells unchanged.
+The staged resource is checked, and nothing is committed on failure. Three
+kinds of check are made, and they are not equally strong:
+\itemize{
+\item \strong{Structural}: the loader's \code{validate} passes; the resource contains only
+\code{object.rds}, \code{backing.dcf} and one directory per physical store; file
+names and \strong{sizes} equal the originals; the originals' file names, sizes
+and times are unchanged; the resource opens through the loader without
+writing; cells, metadata, assays, reductions, layer names, classes,
+dimensions and dimnames are equal.
+\item \strong{Numerical}: values are compared through the restored object. A layer of
+at most 1e6 entries is compared completely; a larger one by four columns
+spread across it, so a large matrix is never read in full. The result
+(\code{"complete"} or \code{"sampled (4 of N columns)"}) is returned per layer in
+\code{layers$values_compared}. A sample is not a proof about unsampled columns.
+\item \strong{Operation graph}: the BPCells operation graph of every layer is compared
+as plain nested values (every node's class and slots, i.e. operations and
+their parameters, dimnames, flags) with the leaf directories left out, plus
+the lines of the print method; which physical store every leaf uses is
+compared separately, so sharing is covered. This uses generic S4
+introspection, not BPCells internals, but it is a comparison of two
+representations of the same package version, not a formal equivalence of
+computations.
+}
+
+File \strong{checksums are not computed} or stored. Hashing every backing matrix
+on each save and each load would cost a full read of data that is meant to
+stay on disk, and the copies are made by the operating system's file copy,
+with sizes verified. Authors who need byte-level assurance can compare trees
+themselves (for example with \code{tools::md5sum()}); \verb{R CMD build} and installation
+do not alter file contents.
 }
 
 \section{Overwriting, failure and the manifest}{
 
-Existing targets are replaced only with \code{overwrite = TRUE}, and then only a
-resource directory written in this layout and a placeholder written by this
-package; a \verb{data/<name>.rda} holding anything else is never replaced. A name
-used by another loader, or declared as an object by another resource, is an
-error. The manifest is reconciled as by \code{\link[=write_seurat_manifest]{write_seurat_manifest()}}. New files
-are created in a hidden \verb{.projectData.Seurat-stage-*} directory in the package
-root, then renamed into place with the previous files kept aside; if a step
-fails, the new files are removed and the old ones moved back. This is not a
-filesystem transaction: a crash of R can leave the staging directory behind
-(it is safe to delete, and holds the previous files if a rollback failed).
+Existing targets are replaced only with \code{overwrite = TRUE}, and only if this
+package can show that it owns them. A directory that merely contains an
+\code{object.rds} or a \code{backing.dcf} is \emph{not} owned. A resource directory is owned
+when it is empty, or its content is exactly \code{object.rds}, \code{backing.dcf} and
+\verb{bpcells/<id>/} directories (no symbolic links, nothing else), any manifest
+entry for the name belongs to this loader and agrees with it (Source
+\verb{extdata/<name>}, Objects \verb{<name>}), and either
+\itemize{
+\item it passes the loader's validation (a complete resource), or
+\item it is damaged but at least two independent pieces of evidence remain: a
+structurally valid \code{backing.dcf}, a manifest entry of this loader, a
+recognized placeholder.
+}
+
+Anything else (one piece of evidence, a manifest entry owned by another
+loader or disagreeing with the directory, unexpected content, a symbolic link
+or file where the directory should be) is an error of class
+\code{projectData.Seurat_not_owned} that says why, and nothing is written. A
+\verb{data/<name>.rda} is replaced only if it holds a placeholder written by this
+package; one holding anything else is never replaced. There is no \code{force}
+option. A name used by another loader, or declared as an object by another
+resource, is an error. The manifest is reconciled as by
+\code{\link[=write_seurat_manifest]{write_seurat_manifest()}}.
+
+New files are created in a hidden \verb{.projectData.Seurat-stage-*} directory in
+the package root, then renamed into place with the previous files kept in
+the stage's \verb{backup/} directory; if any step fails, or R is interrupted, the
+new files are removed and the old ones moved back, and the stage is deleted.
+If restoring fails too, the stage is \strong{kept} and the error gives the exact
+location of the backups. Backing files of the author's objects are never
+deleted; after a successful overwrite the \emph{previous resource} is deleted, so
+an object still reading from it (only possible from the source tree) stops
+working. This is not a filesystem transaction: renames are atomic one at a
+time, but the set of them is not, and the manifest is written last by
+projectData. If the R process is killed (or the machine loses power) during
+the commit, the package can be left with the stage directory, and possibly
+with some old files in \verb{backup/} and some new ones in place. The stage is
+safe to delete once the package is in the state you want; it holds the
+previous files when a commit was cut short.
 }
 
 \section{Documentation}{

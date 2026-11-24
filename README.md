@@ -67,8 +67,27 @@ projectData.Seurat::write_seurat_manifest()
 Nothing is converted: in-memory counts are not moved to disk and nothing is
 normalized or scaled. An object with no BPCells directory, or with unsupported
 storage (HDF5, `DelayedArray`, spatial images, ...), is refused before anything is
-written. `overwrite = TRUE` replaces only a resource and placeholder this package
-wrote.
+written. `overwrite = TRUE` replaces only a resource and placeholder this
+package can show it wrote: a directory that merely contains an `object.rds` or a
+`backing.dcf` is refused, and so is anything ambiguous (there is no `force`).
+
+BPCells directories are copied as plain files. Symbolic links and nested
+directories **inside** a backing directory are refused (copying would follow
+them to files elsewhere), as are BPCells or `DelayedArray` matrices hidden in an
+object's `misc`, `tools` or `commands`. The saved resource is checked before it
+is committed (structure, values, BPCells operation graphs); layers of up to 1e6
+entries are compared completely and larger ones by a sample of columns, which
+`res$layers$values_compared` reports. File checksums are not computed.
+
+## Limitations
+
+* Saving is staged and rolled back on failure, but it is not a filesystem
+  transaction: if R is killed during the commit, a hidden
+  `.projectData.Seurat-stage-*` directory may remain and may hold the previous
+  files (see `?save_seurat_object`).
+* File paths held as plain text in an object (for example in `commands`) are not
+  rewritten or examined.
+* Only Linux has been tested; Windows and macOS are untested.
 
 ## Why not `SaveSeuratRds()`
 
