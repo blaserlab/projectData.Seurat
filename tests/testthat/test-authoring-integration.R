@@ -3,7 +3,7 @@
 
 # Builds and installs a package with a lazy multi-assay object and a plain one.
 local_authored_install <- function(env = parent.frame()) {
-  skip_on_cran()
+  skip_integration()
   skip_if_no_seurat_stack()
   fx <- local_lazy_object(env = env)
   plain <- local_plain_object(env = env)

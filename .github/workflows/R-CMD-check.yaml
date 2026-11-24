@@ -1,0 +1,68 @@
+# Ordinary package checks on the three platforms, plus a CRAN-like check without
+# the optional Seurat stack. Nothing here has been executed on GitHub yet; see
+# the compatibility table in README.md for what has actually been verified.
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+
+name: R-CMD-check
+
+permissions: read-all
+
+jobs:
+  # Full stack installed. PROJECTDATA_SEURAT_REQUIRE_STACK makes a missing
+  # package a test failure instead of a skip, and NOT_CRAN runs the install tests.
+  R-CMD-check:
+    runs-on: ${{ matrix.config.os }}
+    name: ${{ matrix.config.os }} (R ${{ matrix.config.r }})
+    strategy:
+      fail-fast: false
+      matrix:
+        config:
+          - {os: ubuntu-latest,  r: 'release'}
+          - {os: windows-latest, r: 'release'}
+          - {os: macos-latest,   r: 'release'}
+          - {os: ubuntu-latest,  r: 'oldrel-1'}
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+      R_KEEP_PKG_SOURCE: yes
+      NOT_CRAN: "true"
+      PROJECTDATA_SEURAT_REQUIRE_STACK: "true"
+      # Declares the stack so a run cannot silently use other versions: only the
+      # R and package versions that differ between platforms are left open.
+      PROJECTDATA_SEURAT_EXPECT: "Seurat=6.0;SeuratObject=5.4"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          r-version: ${{ matrix.config.r }}
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck, any::callr, any::pkgload, any::Seurat, any::SeuratObject, any::DelayedArray, github::bnprks/BPCells/r@v0.3.1
+          needs: check
+      - uses: r-lib/actions/check-r-package@v2
+        with:
+          upload-snapshots: true
+          build_args: 'c("--no-manual", "--compact-vignettes=gs+qpdf")'
+
+  # What CRAN would run: Suggests not installed, integration tests skipped.
+  # Expected to report skips; it verifies nothing about Seurat itself.
+  R-CMD-check-no-stack:
+    runs-on: ubuntu-latest
+    name: ubuntu-latest, without the Seurat stack (skips expected)
+    env:
+      NOT_CRAN: "false"
+      _R_CHECK_FORCE_SUGGESTS_: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::rcmdcheck
+          dependencies: '"hard"'
+          needs: check
+      - uses: r-lib/actions/check-r-package@v2

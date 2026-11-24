@@ -6,3 +6,5 @@
 ^library_catalogs$
 ^inst/data-raw$
 ^cran-comments\.md$
+^tools$
+^\.github$

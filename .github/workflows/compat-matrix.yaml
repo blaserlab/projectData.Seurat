@@ -1,0 +1,82 @@
+# The compatibility matrix of tools/compat-matrix.R, one job per configuration.
+# Slower than R-CMD-check (BPCells is compiled for configurations that need a
+# different version), so it runs on demand, weekly, and when dependencies or the
+# matrix itself change. Each job runs the whole test suite with
+# PROJECTDATA_SEURAT_REQUIRE_STACK=true: any skip other than the Windows-only
+# ones, any failure, or a package version other than the one declared in the
+# matrix fails the job. Not executed on GitHub yet.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '17 5 * * 1'
+  pull_request:
+    paths:
+      - 'tools/compat-*'
+      - 'DESCRIPTION'
+      - 'R/compat.R'
+      - 'R/backing.R'
+      - '.github/workflows/compat-matrix.yaml'
+
+name: compat-matrix
+
+permissions: read-all
+
+jobs:
+  matrix:
+    runs-on: ${{ matrix.os }}
+    name: ${{ matrix.config }} (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest]
+        # BPCells is not on CRAN: `current` uses the v0.3.1 tag from GitHub and
+        # `bpcells_030` builds v0.3.0 into its own library; see tools/compat-matrix.R
+        # for the versions each configuration declares.
+        config: [current, seurat5_late, seurat5_oldest, bpcells_030, bpcells_031]
+        include:
+          - {os: windows-latest, config: current}
+          - {os: macos-latest, config: current}
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          # `current` is the newest releases in the default library: Seurat and
+          # SeuratObject from CRAN, BPCells at its latest release tag.
+          extra-packages: any::callr, any::pkgload, any::testthat, any::devtools, any::Seurat, any::SeuratObject, any::DelayedArray, github::bnprks/BPCells/r@v0.3.1
+      - name: Build the alternative library for this configuration
+        if: matrix.config != 'current'
+        run: Rscript tools/compat-libs.R ${{ matrix.config }}
+      - name: Run the configuration
+        run: Rscript tools/compat-matrix.R ${{ matrix.config }}
+
+  # Early warning, never blocking: the whole suite against BPCells' main branch.
+  # all_matrix_inputs() is documented upstream as an experimental API, so a red
+  # job here means "look before the next BPCells release", not "the package is
+  # broken". continue-on-error keeps the workflow green; the job's own status
+  # (and the step summary) still shows the failure.
+  bpcells-main:
+    runs-on: ubuntu-latest
+    name: BPCells main (allowed failure)
+    continue-on-error: true
+    env:
+      GITHUB_PAT: ${{ secrets.GITHUB_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - uses: r-lib/actions/setup-r-dependencies@v2
+        with:
+          extra-packages: any::callr, any::pkgload, any::testthat, any::devtools, any::Seurat, any::SeuratObject, any::DelayedArray, github::bnprks/BPCells/r@main
+      - name: Run the suite against BPCells main
+        run: Rscript tools/compat-matrix.R bpcells_main | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Show how the API changed, if it did
+        if: failure()
+        run: |
+          Rscript -e 'ns <- asNamespace("BPCells"); cat("BPCells", as.character(packageVersion("BPCells")), packageDescription("BPCells")$RemoteSha, "\n"); print(ns$all_matrix_inputs); print(ns$`all_matrix_inputs<-`); print(methods::getClass("MatrixDir", where = ns)@slots)' | tee -a "$GITHUB_STEP_SUMMARY"
+

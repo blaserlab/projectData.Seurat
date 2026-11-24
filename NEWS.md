@@ -1,3 +1,34 @@
+# projectData.Seurat 0.0.0.9005
+
+Compatibility release; no change to the resource layout or the public API.
+
+* Run-time contract with SeuratObject and BPCells (`R/compat.R`): before saving
+  or opening, the interfaces the package relies on (`all_matrix_inputs()` and
+  its replacement form, the `MatrixDir` `dir` slot, the `Seurat` and `StdAssay`
+  slots, `Assays()`, `Reductions()`, `Images()`) are detected, and a missing one
+  fails with `projectData.Seurat_dependency_error` naming it, instead of
+  relying on version limits. On open, every retargeted layer is also compared
+  with what was read (class, shape, storage kind, queued operations, the exact
+  directories set), so an upstream change that retargets incorrectly gives an
+  error naming the layer rather than a wrong object.
+* Fixed: BPCells in-memory matrices were reported as built on "unsupported
+  storage" with a message that named a class (`MatrixMem`) that does not exist.
+  Behavior is unchanged (they are refused); the message and docs now say
+  that only `MatrixDir` and ordinary R matrices are supported.
+* Fixed: `%||%` was used but only defined in base R >= 4.4; the package declares
+  R >= 4.1.0. It is now defined internally.
+* Tests: `test-compat-*.R` (stack contract, upstream canaries, a real
+  multi-assay Seurat workflow compared completely, installation into two
+  libraries with loads in fresh R processes, read-only and symlinked
+  libraries, spaces and non-ASCII paths, Windows path rules).
+* `PROJECTDATA_SEURAT_REQUIRE_STACK=true` turns a missing package or a skipped
+  integration test into a failure; `PROJECTDATA_SEURAT_EXPECT` declares the
+  versions a run must find.
+* `tools/compat-libs.R` and `tools/compat-matrix.R` run the suite against
+  alternative dependency versions; GitHub Actions workflows for R CMD check on
+  Linux, Windows and macOS and for the matrix were added (not yet executed on
+  GitHub). See `tools/README.md` and the compatibility table in `README.md`.
+
 # projectData.Seurat 0.0.0.9004
 
 Hardening release; no change to the resource layout or the public API.

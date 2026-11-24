@@ -15,9 +15,49 @@ share a physical matrix keep sharing one copy.
 
 ## Requirements
 
-`projectData` (>= 0.1.0) is the only hard dependency. Opening a resource also
-needs `SeuratObject` (>= 5.0.0) and `BPCells`; a missing package gives an
-actionable error at first access, not at registration.
+`projectData` (>= 0.1.0) is the only hard dependency. Opening a resource, and
+saving one, also need `SeuratObject` (>= 5.0.0) and `BPCells`; a missing
+package gives an actionable error at first access, not at registration. The
+`Seurat` package itself is not needed (only the tests use it). Instead of
+pinning versions, the package checks at run time that the interfaces it
+relies on exist in the installed SeuratObject and BPCells, and that every layer
+it restores equals what was saved; if not, it stops with an error naming the
+problem (class `projectData.Seurat_dependency_error` or
+`projectData.Seurat_resource_error`). BPCells is not on CRAN; install it from
+GitHub (`remotes::install_github("bnprks/BPCells/r")`).
+
+## Compatibility
+
+Status of each configuration, from `tools/compat-matrix.R` (full test suite,
+no skipped test, declared versions found) and `R CMD check`:
+
+* **Verified**: tested successfully in that exact configuration.
+* **Expected to work**: a technical reason to expect it, but no successful test run.
+* **Unsupported**: known not to work, or outside the scope.
+
+| Seurat | SeuratObject | BPCells | R | OS | Status |
+|---|---|---|---|---|---|
+| 6.0.0 | 5.4.0 | 0.3.0 (main branch, `f2026c3`, 26 commits after the tag) | 4.5.2 | Linux (Ubuntu 22.04) | Verified |
+| 6.0.0 | 5.4.0 | 0.3.0 (release tag) | 4.5.2 | Linux | Verified |
+| 6.0.0 | 5.4.0 | 0.3.1 | 4.5.2 | Linux | Verified |
+| 5.6.0 | 5.3.0 | 0.3.0 (`f2026c3`) | 4.5.2 | Linux | Verified |
+| 5.0.0 | 5.0.0 | 0.3.0 (`f2026c3`) | 4.5.2 | Linux | Verified (the oldest SeuratObject the DESCRIPTION allows) |
+| 6.0.0 | 5.4.0 | 0.3.1 | 4.3.3 | Linux (Docker, rocker/r-ver, Matrix 1.6.5) | Verified |
+| other 5.x Seurat / SeuratObject between the rows above | | 0.3.x | >= 4.1 | Linux | Expected to work |
+| any | any | any | 4.1.x - 4.2.x, 4.4.x | any | Expected to work (not run; R 4.3.3 and 4.5.2 are verified, and the package no longer relies on base R >= 4.4 features) |
+| any tested | any tested | any tested | any | Windows | Expected to work, **not verified**: the workflow exists but has not been run; Windows path rules are unit-tested on Linux only, and the permission and symbolic-link tests are skipped there |
+| any tested | any tested | any tested | any | macOS | Expected to work, **not verified**: not run |
+| any | any | BPCells with `HDF5`, anndata, in-memory or `DelayedArray` storage | any | any | Unsupported (refused before anything is written) |
+| v3/v4 `Assay` with BPCells, `SCTAssay`, spatial images | | | | | Unsupported (refused) |
+| any | < 5.0.0 | any | any | any | Unsupported (no v5 assays) |
+
+In the tested range, Seurat 5.0.0 through 6.0.0 and BPCells 0.3.0 through 0.3.1
+behave identically for everything the package relies on (lazy `data` and
+`scale.data` over the counts directory, `all_matrix_inputs()` semantics, `MatrixDir`
+slots); no version-specific code exists. BPCells marks `all_matrix_inputs()` as an
+"experimental API": it is the main upstream risk, and is guarded by the run-time
+checks above and by the `canary:` tests. Reproduce the matrix with
+`tools/README.md`.
 
 ## Consumer example
 
@@ -87,7 +127,11 @@ entries are compared completely and larger ones by a sample of columns, which
   files (see `?save_seurat_object`).
 * File paths held as plain text in an object (for example in `commands`) are not
   rewritten or examined.
-* Only Linux has been tested; Windows and macOS are untested.
+* Only Linux has been tested (see the compatibility table); Windows and macOS
+  are not verified. On Windows, files held open by a retained object may block
+  an overwrite of the same resource in a source tree; this is untested.
+* BPCells in-memory matrices (and any non-`MatrixDir` BPCells storage) are
+  refused, not converted.
 
 ## Why not `SaveSeuratRds()`
 
@@ -102,3 +146,10 @@ inventoried through BPCells operation graphs instead (see `AGENTS.md`).
 devtools::test()
 devtools::check()
 ```
+
+`NOT_CRAN=true` runs the tests that install packages. To check other
+dependency versions, `Rscript tools/compat-libs.R` and
+`Rscript tools/compat-matrix.R` (see `tools/README.md`); with
+`PROJECTDATA_SEURAT_REQUIRE_STACK=true` a missing package or a skipped
+integration test is a failure, so a configuration cannot look verified because
+its tests were skipped.

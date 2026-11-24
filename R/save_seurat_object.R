@@ -45,8 +45,8 @@
 #' @section What is accepted, and what is refused before writing:
 #' At least one layer must be backed by a BPCells `MatrixDir`. Refused, with an
 #' error of class `projectData.Seurat_unsupported_storage` listing every
-#' offending assay and layer: leaves other than `MatrixDir` and `MatrixMem`
-#' (HDF5, anndata, ...), `DelayedArray` and other matrix classes, BPCells
+#' offending assay and layer: leaves other than `MatrixDir`
+#' (HDF5, anndata, BPCells in-memory matrices, ...), `DelayedArray` and other matrix classes, BPCells
 #' matrices inside a v3 `Assay`, spatial images, backing directories that do not
 #' exist or are not BPCells directories, nested backing directories, and
 #' BPCells or `DelayedArray` matrices hidden outside the assay layers (in the
@@ -179,12 +179,7 @@ save_seurat_object <- function(object, name, package_dir = ".", overwrite = FALS
   }
 
   # 1. Validate everything before writing anything ----------------------
-  missing <- missing_dependencies(c("SeuratObject", "BPCells"))
-  if (length(missing)) {
-    fail("Package(s) ", paste0("'", missing, "'", collapse = ", "),
-         " required to save a Seurat object are not installed.",
-         class = "projectData.Seurat_dependency_error")
-  }
+  assert_stack("save", function(message, class) fail(message, class = class))
   if (!methods::is(object, "Seurat")) {
     fail("`object` must be a Seurat object.")
   }

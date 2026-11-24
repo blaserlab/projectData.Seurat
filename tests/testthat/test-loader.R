@@ -9,13 +9,6 @@ test_that("projectData_loaders() declares the seurat loader", {
   expect_true(is.function(loader$validate))
 })
 
-saved_resource <- function(env = parent.frame()) {
-  fx <- local_lazy_object(env = env)
-  pkg <- local_source_package(env = env)
-  res <- quiet_save(fx$object, "lazyobj", pkg)
-  list(dir = res$directory, fx = fx)
-}
-
 v <- function(r, ...) {
   validate_seurat_resource(descriptor_for(source = "lazyobj", ...), dirname(r$dir), list())
 }

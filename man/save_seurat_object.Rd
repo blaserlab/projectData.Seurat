@@ -75,8 +75,8 @@ object is written with \code{saveRDS()}, which is the last step of
 
 At least one layer must be backed by a BPCells \code{MatrixDir}. Refused, with an
 error of class \code{projectData.Seurat_unsupported_storage} listing every
-offending assay and layer: leaves other than \code{MatrixDir} and \code{MatrixMem}
-(HDF5, anndata, ...), \code{DelayedArray} and other matrix classes, BPCells
+offending assay and layer: leaves other than \code{MatrixDir}
+(HDF5, anndata, BPCells in-memory matrices, ...), \code{DelayedArray} and other matrix classes, BPCells
 matrices inside a v3 \code{Assay}, spatial images, backing directories that do not
 exist or are not BPCells directories, nested backing directories, and
 BPCells or \code{DelayedArray} matrices hidden outside the assay layers (in the

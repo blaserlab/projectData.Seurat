@@ -42,7 +42,10 @@ test_that("verification rejects a restored graph or values that differ", {
   fx <- local_lazy_object()
   pkg <- local_source_package()
   snap <- tree_md5(pkg)
-  local_mocked_bindings(operation_graph = function(m) list(random = stats::runif(1)))
+  # check_retargeted() (the loader's own check) would also trip over this; it is
+  # disabled so that the staged verification is exercised on its own.
+  local_mocked_bindings(operation_graph = function(m) list(random = stats::runif(1)),
+                        check_retargeted = function(...) character())
   expect_error(quiet_save(fx$object, "x", pkg), "lazy operation graph changed",
                class = "projectData.Seurat_verification_error")
   expect_identical(tree_md5(pkg), snap)
@@ -177,7 +180,7 @@ test_that("serialization materializes nothing: the object file is small next to 
 
 test_that("a real Seurat workflow keeps data and scale.data lazy over the one shared store", {
   skip_if_no_seurat_stack()
-  skip_if_not_installed("Seurat")
+  skip_unless_installed("Seurat")
   p <- local_plain_object(seed = 5, n_cells = 80, n_genes = 300)
   obj <- suppressWarnings(suppressMessages({
     o <- Seurat::NormalizeData(p$object, verbose = FALSE)

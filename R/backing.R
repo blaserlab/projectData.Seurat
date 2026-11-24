@@ -14,7 +14,10 @@
 backing_dir <- "bpcells"
 backing_sidecar <- "backing.dcf"
 backing_format <- "1"
-supported_leaves <- c("MatrixDir", "MatrixMem")
+# BPCells in-memory matrices (classes such as PackedMatrixMem_double or
+# Iterable_dgCMatrix_wrapper) are deliberately not supported: only on-disk
+# MatrixDir leaves and ordinary R matrices are.
+supported_leaves <- "MatrixDir"
 
 # Layers of an assay as a named list, whatever the assay class.
 assay_layers <- function(assay) {
@@ -48,8 +51,8 @@ classify_layer <- function(m) {
     if (length(bad)) {
       return(list(kind = "unsupported", reason = paste0(
         "a BPCells matrix of class '", class(m)[1L], "' built on unsupported storage (",
-        paste(bad, collapse = ", "), "); only MatrixDir (on-disk) and MatrixMem ",
-        "(in-memory) are supported")))
+        paste(bad, collapse = ", "), "); only on-disk MatrixDir matrices and ",
+        "ordinary R matrices are supported")))
     }
     dirs <- vapply(leaves[cls == "MatrixDir"], function(l) l@dir, "")
     return(list(kind = if (length(dirs)) "bpcells" else "memory",

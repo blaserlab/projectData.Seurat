@@ -111,15 +111,7 @@ validate_seurat_resource <- function(descriptor, root, context) {
 # open -------------------------------------------------------------------
 
 open_seurat_resource <- function(descriptor, paths, context) {
-  missing <- missing_dependencies()
-  if (length(missing)) {
-    seurat_abort(
-      paste0("Package(s) ", paste0("'", missing, "'", collapse = ", "),
-             " required to open Seurat resources are not installed. ",
-             "See the projectData.Seurat README for installation."),
-      "projectData.Seurat_dependency_error"
-    )
-  }
+  assert_stack("open", seurat_abort)
   object_name <- descriptor$objects
   if (length(object_name) != 1L || !is_scalar_string(object_name)) {
     seurat_abort(paste0("Resource '", descriptor$resource,
@@ -184,7 +176,16 @@ rebase_backing <- function(object, res_dir, backing, resource) {
       fail("layer ", assay, "/", layer, " is built on unsupported storage (",
            paste(unsupported, collapse = ", "), ")")
     }
-    retarget_leaves(m, rebase_leaf)
+    new <- retarget_leaves(m, rebase_leaf)
+    leaves <- BPCells::all_matrix_inputs(m)
+    expected <- vapply(leaves[vapply(leaves, methods::is, NA, "MatrixDir")],
+                       function(l) file.path(res_dir, l@dir), "")
+    changed <- check_retargeted(m, new, expected)
+    if (length(changed)) {
+      fail("layer ", assay, "/", layer, " was not restored faithfully by the installed ",
+           "BPCells (", paste(changed, collapse = "; "), ")")
+    }
+    new
   })
   unreferenced <- setdiff(backing, used)
   if (length(unreferenced)) {

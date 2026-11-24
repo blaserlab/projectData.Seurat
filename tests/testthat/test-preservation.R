@@ -31,7 +31,7 @@ test_that("the round trip is a no-op for the caller's object", {
 })
 
 test_that("an installed data package restores every component through data_get()", {
-  skip_on_cran()
+  skip_integration()
   skip_if_no_seurat_stack()
   fx <- local_rich_object()
   src <- local_source_package("richData")
@@ -98,7 +98,7 @@ test_that("a BPCells matrix hidden in misc is refused, wherever it is", {
 
 test_that("a DelayedArray hidden in misc is refused", {
   skip_if_no_seurat_stack()
-  skip_if_not_installed("DelayedArray")
+  skip_unless_installed("DelayedArray")
   fx <- local_object_with_misc(list(m = DelayedArray::DelayedArray(matrix(1:4, 2))), "object")
   pkg <- local_source_package()
   expect_error(quiet_save(fx$object, "x", pkg), "DelayedArray",

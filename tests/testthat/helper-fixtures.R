@@ -1,11 +1,28 @@
 # Fixtures. Everything is built in temporary directories; nothing outside them
 # is touched.
 
+# PROJECTDATA_SEURAT_REQUIRE_STACK=true marks a run as a compatibility run: a
+# missing package or a skipped integration test then fails instead of skipping,
+# so a configuration cannot look verified because its tests were skipped.
+require_stack <- function() {
+  isTRUE(as.logical(Sys.getenv("PROJECTDATA_SEURAT_REQUIRE_STACK", "false")))
+}
+
+skip_unless_installed <- function(pkgs) {
+  missing <- pkgs[!vapply(pkgs, requireNamespace, NA, quietly = TRUE)]
+  if (!length(missing)) return(invisible())
+  msg <- paste0("package(s) not installed: ", paste(missing, collapse = ", "))
+  if (require_stack()) testthat::fail(msg) else testthat::skip(msg)
+}
+
 skip_if_no_seurat_stack <- function() {
-  skip_if_not_installed("SeuratObject")
-  skip_if_not_installed("BPCells")
-  skip_if_not_installed("Matrix")
-  skip_if_not_installed("withr")
+  skip_unless_installed(c("SeuratObject", "BPCells", "Matrix", "withr"))
+}
+
+# Slow tests that install packages. Skipped on CRAN, and never in a
+# compatibility run.
+skip_integration <- function() {
+  if (!require_stack()) testthat::skip_on_cran()
 }
 
 # Dense copy of a small matrix; BPCells warns (once per 8 hours) about
@@ -140,8 +157,10 @@ local_plain_object <- function(seed = 3, n_cells = 12, n_genes = 40, env = paren
 }
 
 # An empty package source tree that R CMD INSTALL accepts.
-local_source_package <- function(name = "authorPkg", env = parent.frame()) {
-  root <- file.path(withr::local_tempdir("pkg-src-", .local_envir = env), name)
+local_source_package <- function(name = "authorPkg", env = parent.frame(),
+                                 parent = withr::local_tempdir("pkg-src-", .local_envir = env)) {
+  dir.create(parent, showWarnings = FALSE, recursive = TRUE)
+  root <- file.path(parent, name)
   dir.create(root)
   writeLines(c(paste("Package:", name), "Title: Author fixture", "Version: 1.0.0",
                "Description: Synthetic fixture.", "License: GPL-3", "Author: fixture",
@@ -151,8 +170,9 @@ local_source_package <- function(name = "authorPkg", env = parent.frame()) {
   root
 }
 
-install_source_package <- function(src, env = parent.frame()) {
-  lib <- withr::local_tempdir("pd-lib-", .local_envir = env)
+install_source_package <- function(src, env = parent.frame(),
+                                   lib = withr::local_tempdir("pd-lib-", .local_envir = env)) {
+  dir.create(lib, showWarnings = FALSE, recursive = TRUE)
   out <- system2(file.path(R.home("bin"), "R"),
                  c("CMD", "INSTALL", "--no-test-load", "-l", shQuote(lib), shQuote(src)),
                  stdout = TRUE, stderr = TRUE)
@@ -289,3 +309,10 @@ expect_untouched <- function(pkg, state) {
   expect_length(stage_dirs(pkg), 0)
 }
 
+# A saved lazy-object resource (author originals live in a temp sandbox).
+saved_resource <- function(env = parent.frame()) {
+  fx <- local_lazy_object(env = env)
+  pkg <- local_source_package(env = env)
+  res <- quiet_save(fx$object, "lazyobj", pkg)
+  list(dir = res$directory, fx = fx)
+}

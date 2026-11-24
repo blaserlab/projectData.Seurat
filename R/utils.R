@@ -16,11 +16,11 @@ is_plain_relative <- function(paths) {
 # Containment is judged on resolved locations, so a symlink that leads out of
 # `dir` is rejected. `dir` is resolved too: a symlinked library or resource
 # directory is legitimate, but nothing inside it may lead out of it.
-is_inside <- function(paths, dir) {
+is_inside <- function(paths, dir, windows = .Platform$OS.type == "windows") {
   real_dir <- normalizePath(dir, winslash = "/", mustWork = TRUE)
   real <- normalizePath(paths, winslash = "/", mustWork = FALSE)
   prefix <- paste0(sub("/+$", "", real_dir), "/")
-  if (.Platform$OS.type == "windows") {
+  if (windows) {
     startsWith(tolower(real), tolower(prefix))
   } else {
     startsWith(real, prefix)
@@ -37,3 +37,6 @@ is_symlink <- function(paths) {
   link <- Sys.readlink(paths)
   !is.na(link) & nzchar(link)
 }
+
+# Base R only provides this from 4.4.0; the package supports R >= 4.1.0.
+`%||%` <- function(x, y) if (is.null(x)) y else x
