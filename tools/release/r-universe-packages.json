@@ -1,0 +1,12 @@
+[
+  {
+    "package": "projectData.Seurat",
+    "url": "https://github.com/blaserlab/projectData.Seurat"
+  },
+  {
+    "package": "BPCells",
+    "url": "https://github.com/bnprks/BPCells",
+    "subdir": "r",
+    "branch": "v0.3.1"
+  }
+]

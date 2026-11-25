@@ -68,4 +68,17 @@ or https://github.com/satijalab/seurat/issues.
 
 `.github/workflows/R-CMD-check.yaml` (ordinary checks on Linux, Windows, macOS)
 and `.github/workflows/compat-matrix.yaml` (this matrix, on demand and weekly)
-use the same scripts. Neither has been executed on GitHub as of this writing.
+use the same scripts. The first run (commit `65920b0`) failed on every job during dependency
+installation (before the HDF5 and pandoc steps existed); the current versions
+have not run.
+
+## Other validation scripts
+
+* `Rscript tools/example-package-roundtrip.R [archive]`: authors, installs, loads
+  and relocates an example data package with public APIs only and prints a
+  PASS/FAIL table (exit status 1 on any failure). `PROJECTDATA_SEURAT_LIBS`
+  puts an alternative dependency library first, for example
+  `tools/compat-libs/seurat5_late`.
+* `Rscript tools/scale-test.R [n_cells] [n_genes] [density]`: storage, staging,
+  time and peak memory for a generated dataset (default 200,000 x 3,000 at 5%
+  density, about 400 MB of BPCells data). Linux only (reads `/proc`).

@@ -1,6 +1,8 @@
 # Ordinary package checks on the three platforms, plus a CRAN-like check without
-# the optional Seurat stack. Nothing here has been executed on GitHub yet; see
-# the compatibility table in README.md for what has actually been verified.
+# the optional Seurat stack. The first run (before the HDF5 and pandoc steps
+# existed) failed during dependency installation on every platform; this version
+# has not run yet. See the compatibility table in README.md for what has actually
+# been verified.
 on:
   push:
     branches: [main, master]
@@ -44,8 +46,13 @@ jobs:
       - name: Install HDF5 (BPCells compiles against it)
         if: runner.os == 'macOS'
         run: brew install hdf5 pkg-config
+      # setup-r-dependencies' own pandoc check cannot resolve the BPCells entry in
+      # Remotes (it failed on every platform on the first run), so pandoc is
+      # installed here and that check is switched off.
+      - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
+          install-pandoc: 'false'
           extra-packages: any::rcmdcheck, any::callr, any::pkgload, any::Seurat, any::SeuratObject, any::DelayedArray
           needs: check
       - uses: r-lib/actions/check-r-package@v2
@@ -66,8 +73,13 @@ jobs:
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
+      # setup-r-dependencies' own pandoc check cannot resolve the BPCells entry in
+      # Remotes (it failed on every platform on the first run), so pandoc is
+      # installed here and that check is switched off.
+      - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
+          install-pandoc: 'false'
           # Suggests (BPCells is not on CRAN) are deliberately not resolved.
           extra-packages: any::rcmdcheck, any::testthat, any::withr, any::knitr, any::rmarkdown
           dependencies: '"hard"'

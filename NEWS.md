@@ -1,3 +1,23 @@
+# projectData.Seurat 0.0.0.9007
+
+Phase 4: release validation. No change to the serializer, the resource layout,
+the loader or the public API.
+
+* Validation scripts (in `tools/`, not installed): `example-package-roundtrip.R`
+  authors, installs, loads, relocates and re-loads an example data package using
+  public APIs only (59 checks, run on four dependency stacks); `scale-test.R`
+  measures storage, staging and memory at 100,000 to 200,000 cells.
+* New test: `test-compressed.R`. A backing directory written with
+  `compress = TRUE` is copied byte for byte and round-trips with its lazy
+  operations and shared store intact.
+* CI: the first GitHub run failed during dependency installation on every
+  platform (no HDF5 for BPCells on Linux and macOS; `setup-r-dependencies`'
+  pandoc pre-check could not resolve the BPCells `Remotes` entry). The workflows
+  now install HDF5 and pandoc explicitly. They have not run in this form yet,
+  so Windows and macOS remain unverified.
+* Documentation: the compatibility table records the Phase 4 reruns; the
+  README states what remains unverified.
+
 # projectData.Seurat 0.0.0.9006
 
 Phase 3: public API review, documentation and user experience. The serializer,

@@ -4,7 +4,8 @@
 # matrix itself change. Each job runs the whole test suite with
 # PROJECTDATA_SEURAT_REQUIRE_STACK=true: any skip other than the Windows-only
 # ones, any failure, or a package version other than the one declared in the
-# matrix fails the job. Not executed on GitHub yet.
+# matrix fails the job. The first run failed during dependency installation
+# (no HDF5 step yet); this version has not run.
 on:
   workflow_dispatch:
   schedule:
@@ -49,8 +50,13 @@ jobs:
       - name: Install HDF5 (BPCells compiles against it)
         if: runner.os == 'macOS'
         run: brew install hdf5 pkg-config
+      # setup-r-dependencies' own pandoc check cannot resolve the BPCells entry in
+      # Remotes (it failed on every platform on the first run), so pandoc is
+      # installed here and that check is switched off.
+      - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
+          install-pandoc: 'false'
           # `current` is the newest releases in the default library: Seurat and
           # SeuratObject from CRAN, BPCells at its latest release tag.
           extra-packages: any::callr, any::pkgload, any::testthat, any::devtools, any::Seurat, any::SeuratObject, any::DelayedArray
@@ -84,8 +90,13 @@ jobs:
         run: brew install hdf5 pkg-config
       - name: Point the BPCells remote at main
         run: sed -i 's|BPCells/r@v0.3.1|BPCells/r@main|' DESCRIPTION && grep Remotes DESCRIPTION
+      # setup-r-dependencies' own pandoc check cannot resolve the BPCells entry in
+      # Remotes (it failed on every platform on the first run), so pandoc is
+      # installed here and that check is switched off.
+      - uses: r-lib/actions/setup-pandoc@v2
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
+          install-pandoc: 'false'
           extra-packages: any::callr, any::pkgload, any::testthat, any::devtools, any::Seurat, any::SeuratObject, any::DelayedArray
       - name: Run the suite against BPCells main
         run: Rscript tools/compat-matrix.R bpcells_main | tee -a "$GITHUB_STEP_SUMMARY"

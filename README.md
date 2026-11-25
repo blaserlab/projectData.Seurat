@@ -156,11 +156,17 @@ no skipped test, declared versions found) and `R CMD check`:
 | 6.0.0 | 5.4.0 | 0.3.1 | 4.3.3 | Linux (Docker, rocker/r-ver, Matrix 1.6.5) | Verified |
 | other 5.x Seurat / SeuratObject between the rows above | | 0.3.x | >= 4.1 | Linux | Expected to work |
 | any | any | any | 4.1.x - 4.2.x, 4.4.x | any | Expected to work (not run; R 4.3.3 and 4.5.2 are verified, and the package no longer relies on base R >= 4.4 features) |
-| any tested | any tested | any tested | any | Windows | Expected to work, **not verified**: the workflow exists but has not been run; Windows path rules are unit-tested on Linux only, and the permission and symbolic-link tests are skipped there |
-| any tested | any tested | any tested | any | macOS | Expected to work, **not verified**: not run |
+| any tested | any tested | any tested | any | Windows | Expected to work, **not verified**: BPCells 0.3.1 did compile on a GitHub Windows runner, but the test suite has not run there; Windows path rules are unit-tested on Linux only, and the permission and symbolic-link tests are skipped there |
+| any tested | any tested | any tested | any | macOS | Expected to work, **not verified**: no test run (the first GitHub run failed before tests, in dependency installation) |
 | any | any | BPCells with `HDF5`, anndata, in-memory or `DelayedArray` storage | any | any | Unsupported (refused before anything is written) |
 | v3/v4 `Assay` with BPCells, `SCTAssay`, spatial images | | | | | Unsupported (refused) |
 | any | < 5.0.0 | any | any | any | Unsupported (no v5 assays) |
+
+The five Linux rows on R 4.5.2 were rerun on 2026-11-24 with version 0.0.0.9006
+(152 tests, 0 failures, 0 skips; 153 on the oldest stack). The
+`tools/example-package-roundtrip.R` scenario (author, install, load in a second
+library, read-only, retained object after `data_detach()`; 59 checks) also
+passed on Seurat 6.0.0 / BPCells 0.3.0 and 0.3.1 and on Seurat 5.6.0 and 5.0.0.
 
 In the tested range, Seurat 5.0.0 through 6.0.0 and BPCells 0.3.0 through 0.3.1
 behave identically for everything the package relies on (lazy `data` and
@@ -188,9 +194,16 @@ checks above and by the `canary:` tests. Reproduce the matrix with
   `.projectData.Seurat-stage-*` directory may remain and may hold the previous files.
 * File paths held as plain text in an object (for example in `commands`) are
   not examined or rewritten.
-* Layers larger than 1e6 entries are verified on a sample of columns
-  (`res$layers$values_compared`); checksums are not computed.
-* Only Linux has been tested; Windows and macOS are not verified. On Windows,
+* Integrity has three separate tiers: structural (files, sidecar, sizes, names),
+  numerical (all values for layers up to 1e6 entries, otherwise 4 columns;
+  `res$layers$values_compared`) and the lazy-operation graph. Checksums of the
+  backing files are not computed, so this is not an exhaustive file-integrity
+  check.
+* Compressed BPCells directories (`compress = TRUE`) are copied byte for byte
+  and tested; in-memory BPCells matrices, HDF5, `DelayedArray` and spatial images
+  are refused.
+* Only Linux has been tested; Windows and macOS are not verified (no test run
+  has completed there). On Windows,
   files held open by a retained object may block an overwrite of the same
   resource in a source tree; this is untested.
 
