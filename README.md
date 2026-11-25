@@ -3,28 +3,139 @@
 <!-- badges: start -->
 <!-- badges: end -->
 
-`projectData.Seurat` is an adapter for [projectData](https://github.com/blaserlab/projectData).
-It lets a data package ship **Seurat v5 objects whose assay layers are BPCells
-on-disk matrices**, and restores them on first access, from any package library,
-without writing to the installed package, changing the working directory, or
-attaching Seurat.
+`projectData.Seurat` lets an R data package ship **Seurat v5 objects whose assay
+layers are BPCells on-disk matrices**, and restores them on first access from any
+package library, without writing to the installed package, changing the working
+directory, or attaching Seurat.
 
-Authoring (`save_seurat_object()`, `write_seurat_manifest()`) preserves BPCells
-storage semantics: lazily normalized or scaled layers stay lazy, and layers that
-share a physical matrix keep sharing one copy.
+It is an adapter for [projectData](https://github.com/blaserlab/projectData),
+which does the general work (registering installed data packages, resolving
+names and conflicts, opening resources lazily, caching and retrying). This
+package adds the Seurat-specific part: how to *save* such an object into a data
+package so it is portable, and how to *restore* it.
 
-## Requirements
+## Why it exists
 
-`projectData` (>= 0.1.0) is the only hard dependency. Opening a resource, and
-saving one, also need `SeuratObject` (>= 5.0.0) and `BPCells`; a missing
-package gives an actionable error at first access, not at registration. The
-`Seurat` package itself is not needed (only the tests use it). Instead of
-pinning versions, the package checks at run time that the interfaces it
-relies on exist in the installed SeuratObject and BPCells, and that every layer
-it restores equals what was saved; if not, it stops with an error naming the
-problem (class `projectData.Seurat_dependency_error` or
-`projectData.Seurat_resource_error`). BPCells is not on CRAN; install it from
-GitHub (`remotes::install_github("bnprks/BPCells/r")`).
+A Seurat object with BPCells storage holds paths to directories on the author's
+disk, so `save()` or `saveRDS()` produce a file that is useless elsewhere.
+SeuratObject's own `SaveSeuratRds()` / `LoadSeuratRds()` handle many cases, but
+for a `data` layer that is a *lazy* normalization of `counts` they record "reopen
+this directory as a plain matrix", and the restored `data` layer holds the raw
+counts without any warning (observed with SeuratObject 5.4.0, Seurat 6.0.0 and
+BPCells 0.3.0; reproduction in `vignette("storage")`). This package inventories
+the physical BPCells directories through BPCells' own operation graph, copies
+each one once, keeps lazy operations and shared storage as they were, and
+verifies the result before committing it. It does not replace `SaveSeuratRds()`
+for other uses, and it does not make Seurat's algorithms cheaper.
+
+## When to use it
+
+Use it when the counts are large enough to stay on disk, you want normalization
+to stay lazy, and the object will be distributed in an R data package that
+users open through projectData. If the object is comfortable in memory, ship it
+as an ordinary `.rda` dataset; no adapter is needed.
+
+| Representation | Handling |
+|---|---|
+| BPCells directory-backed counts (`MatrixDir`) | Supported |
+| Lazy BPCells transformations (`NormalizeData()`, `ScaleData()`) | Supported |
+| Several layers sharing one directory | Supported (one copy) |
+| Several assays | Supported where validated (RNA + ADT) |
+| In-memory secondary layers (`dgCMatrix`, `matrix`) | Stored normally inside `object.rds` |
+| BPCells HDF5/anndata, BPCells in-memory classes, `DelayedArray`/`HDF5Array`, v3 `Assay` or `SCTAssay` with BPCells, spatial images | **Refused** before anything is written |
+| Fully in-memory Seurat object | Use an ordinary `.rda` through projectData |
+
+Unsupported storage is refused, never silently materialized or left dangling.
+`vignette("storage")` has the complete table and further limitations.
+
+## Installation
+
+```r
+install.packages("projectData")                     # CRAN
+install.packages(c("SeuratObject", "Seurat"))       # Seurat is only for your analysis
+remotes::install_github("bnprks/BPCells/r")         # BPCells is not on CRAN
+remotes::install_github("blaserlab/projectData.Seurat")
+```
+
+`projectData` (>= 0.1.0) is the only hard dependency. Opening or saving a
+resource also needs `SeuratObject` (>= 5.0.0) and `BPCells`; a missing package
+gives an actionable error at first access, not at registration. Instead of
+pinning versions, the package checks at run time that the interfaces it relies
+on exist, and that every layer it restores equals what was saved; otherwise it
+stops with an error of class `projectData.Seurat_dependency_error` or
+`projectData.Seurat_resource_error`.
+
+## Author a dataset
+
+In the source directory of a data package (the one with `DESCRIPTION`):
+
+``` r
+library(SeuratObject)
+# `counts` is a genes x cells matrix. Keep the original BPCells directory
+# outside the package source; it is copied, never moved.
+mat <- BPCells::write_matrix_dir(Matrix::Matrix(counts, sparse = TRUE), "../counts_dir")
+seu <- CreateSeuratObject(CreateAssay5Object(counts = mat)) |>
+  Seurat::NormalizeData()          # lazy: `data` shares the counts directory
+
+res <- projectData.Seurat::save_seurat_object(seu, "my_seurat", package_dir = ".")
+res$backing   # one row per physical store: source, copied path, files, bytes, layers
+res$layers    # one row per layer: kind and the stores it uses
+```
+
+This writes, without modifying `seu` or its directories:
+
+``` text
+data/my_seurat.rda                      placeholder (prints instructions in base R)
+inst/extdata/my_seurat/object.rds
+inst/extdata/my_seurat/backing.dcf      index of the backing directories
+inst/extdata/my_seurat/bpcells/<id>/    each physical matrix, copied once
+inst/projectData/manifest.dcf           entry for my_seurat
+```
+
+Then document `"my_seurat"` in `R/data.R` (never edited for you) and run
+`devtools::document()`. `write_seurat_manifest()` re-reconciles the manifest
+with what is on disk (for example after deleting a resource); it is idempotent.
+`projectData.Seurat::seurat_storage_report(seu)` shows how many logical layers
+read how many physical stores. The full walk-through, including installing and
+loading the package, is `vignette("authoring-seurat-data")`.
+
+`overwrite = TRUE` replaces only a resource and placeholder this package can
+show it wrote; there is no `force`. Saving is staged, verified and rolled back on
+failure.
+
+## Use a dataset
+
+``` r
+projectData::data_attach("myDataPackage")
+projectData::data_catalog()               # metadata only: nothing is opened
+my_seurat                                 # first access restores the object
+projectData::data_get("my_seurat", package = "myDataPackage")   # no attaching
+```
+
+No `library(projectData.Seurat)` is needed: the manifest names the adapter and
+projectData loads it when the object is first used. The restored object reads
+its layers lazily from the installed directory, so **the data package must stay
+installed while the object is in use**; `data_detach()` does not delete those
+files. See `vignette("using-seurat-data")`.
+
+## Troubleshooting
+
+| Symptom | Cause | What to do |
+|---|---|---|
+| Error naming `SeuratObject` or `BPCells` as not installed | Opening and saving need them | Install them (BPCells from GitHub), then `projectData::data_retry("<collection>")` |
+| `projectData.Seurat_dependency_error`: not compatible | The installed versions lack an interface this package relies on | Use a tested combination (table below) or report it |
+| Catalog shows `unavailable-loader` | The adapter package is not installed | Install `projectData.Seurat`, then `data_retry()` |
+| "missing backing directory" / "not a BPCells matrix directory" at attach or first access | Damaged or incomplete installation | Reinstall the data package (or restore the files), then `data_attach()` again, or `data_retry()` if already attached |
+| `projectData.Seurat_resource_error` mentioning a layer "not restored faithfully" | The installed BPCells restored a layer differently from what was saved | Report it with the versions; the object is refused rather than returned wrong |
+| `data("name")` prints text, not an object | The `.rda` placeholder | `rm(name)`, then `data_attach("<package>")` |
+| `projectData.Seurat_unsupported_storage` at save | The object holds storage that is refused; the message lists every layer | Use BPCells directory matrices; remove spatial images, HDF5/`DelayedArray` matrices; or use an ordinary `.rda` |
+| `projectData.Seurat_package_dir_error` | `package_dir` is not a package source directory, is an installed package, or is not writable | Point `package_dir` at the directory with `DESCRIPTION`; check permissions and disk space |
+| `projectData.Seurat_exists` | The name is already saved | `overwrite = TRUE`, or choose another `name` |
+| `projectData.Seurat_not_owned` | The existing directory or `.rda` cannot be shown to be written by this package | Choose another `name`, or move the files yourself; nothing was changed |
+| `projectData.Seurat_conflict` or `_manifest_error` | The name is used by another loader's entry, or the manifest is invalid | Rename the resource, or fix `inst/projectData/manifest.dcf`, then `write_seurat_manifest()` |
+| `projectData.Seurat_verification_error` | The staged copy differed from the original, or a source changed while saving | Nothing was committed; check the source directories and retry |
+| A `.projectData.Seurat-stage-*` directory in the package | R was killed during a save | Safe to delete once the package is in the state you want; it may hold the previous files |
+| Placeholder missing after a fresh `git clone` | `.gitignore` excludes `*.rda` | Add `!data/<name>.rda`, re-run `write_seurat_manifest()` |
 
 ## Compatibility
 
@@ -59,86 +170,29 @@ slots); no version-specific code exists. BPCells marks `all_matrix_inputs()` as 
 checks above and by the `canary:` tests. Reproduce the matrix with
 `tools/README.md`.
 
-## Consumer example
+## Documentation
 
-Install the data package and this adapter, then:
-
-``` r
-projectData::data_loader_adapter("projectData.Seurat") # optional: manifests name the adapter
-projectData::data_attach("myDataPackage")
-projectData::data_catalog()   # resources show as "unopened", storage "disk-backed"
-obj <- my_seurat_object       # first access restores it
-```
-
-The restored object reads its layers lazily from the installed resource
-directory, so **the data package must stay installed while the object is in
-use**. `data_detach()` does not delete those files.
-
-## Author example
-
-In a data package source directory (the one with `DESCRIPTION`):
-
-``` r
-# `seu` has at least one BPCells directory-backed layer; its counts, a lazily
-# normalized `data` layer and `scale.data` may all share one directory.
-res <- projectData.Seurat::save_seurat_object(seu, "seu_main")
-res$backing   # one row per physical store: source, copied path, files, bytes, layers
-res$layers    # one row per layer: kind (bpcells/memory) and the stores it uses
-```
-
-This writes, without touching `seu` or its backing files:
-
-``` text
-data/seu_main.rda                       placeholder (prints instructions in base R)
-inst/extdata/seu_main/object.rds
-inst/extdata/seu_main/backing.dcf       index of the backing directories
-inst/extdata/seu_main/bpcells/<id>/     each physical matrix, copied once
-inst/projectData/manifest.dcf           entry for seu_main
-```
-
-Then document `"seu_main"` in `R/data.R` (it is never edited for you), and
-`devtools::document()`. To re-register resources that already exist on disk,
-or to drop entries whose files were deleted:
-
-``` r
-projectData.Seurat::write_seurat_manifest()
-```
-
-Nothing is converted: in-memory counts are not moved to disk and nothing is
-normalized or scaled. An object with no BPCells directory, or with unsupported
-storage (HDF5, `DelayedArray`, spatial images, ...), is refused before anything is
-written. `overwrite = TRUE` replaces only a resource and placeholder this
-package can show it wrote: a directory that merely contains an `object.rds` or a
-`backing.dcf` is refused, and so is anything ambiguous (there is no `force`).
-
-BPCells directories are copied as plain files. Symbolic links and nested
-directories **inside** a backing directory are refused (copying would follow
-them to files elsewhere), as are BPCells or `DelayedArray` matrices hidden in an
-object's `misc`, `tools` or `commands`. The saved resource is checked before it
-is committed (structure, values, BPCells operation graphs); layers of up to 1e6
-entries are compared completely and larger ones by a sample of columns, which
-`res$layers$values_compared` reports. File checksums are not computed.
+* `vignette("authoring-seurat-data")`: distribute a disk-backed Seurat object, step by step.
+* `vignette("using-seurat-data")`: open, share and troubleshoot such objects.
+* `vignette("storage")`: logical layers, physical stores, lazy operations, the
+  native-persistence limitation, and what is supported.
+* `?save_seurat_object`, `?write_seurat_manifest`, `?seurat_storage_report`,
+  `?projectData_loaders`: reference, including condition classes.
+* projectData: `vignette("projectData", package = "projectData")` and
+  `vignette("adapters", package = "projectData")`.
 
 ## Limitations
 
 * Saving is staged and rolled back on failure, but it is not a filesystem
   transaction: if R is killed during the commit, a hidden
-  `.projectData.Seurat-stage-*` directory may remain and may hold the previous
-  files (see `?save_seurat_object`).
-* File paths held as plain text in an object (for example in `commands`) are not
-  rewritten or examined.
-* Only Linux has been tested (see the compatibility table); Windows and macOS
-  are not verified. On Windows, files held open by a retained object may block
-  an overwrite of the same resource in a source tree; this is untested.
-* BPCells in-memory matrices (and any non-`MatrixDir` BPCells storage) are
-  refused, not converted.
-
-## Why not `SaveSeuratRds()`
-
-`SeuratObject::SaveSeuratRds()` stores each layer as a (path, "reopen as a plain
-matrix") pair, so a lazy `data` layer comes back as the raw counts, silently, and
-a layer sharing a directory with another gets a wrong path. The storage here is
-inventoried through BPCells operation graphs instead (see `AGENTS.md`).
+  `.projectData.Seurat-stage-*` directory may remain and may hold the previous files.
+* File paths held as plain text in an object (for example in `commands`) are
+  not examined or rewritten.
+* Layers larger than 1e6 entries are verified on a sample of columns
+  (`res$layers$values_compared`); checksums are not computed.
+* Only Linux has been tested; Windows and macOS are not verified. On Windows,
+  files held open by a retained object may block an overwrite of the same
+  resource in a source tree; this is untested.
 
 ## Development
 

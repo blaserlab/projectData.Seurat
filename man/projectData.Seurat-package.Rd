@@ -8,6 +8,24 @@
 \description{
 A loader for the 'projectData' adapter framework. It restores a saved 'Seurat' v5 object whose assay layers are 'BPCells' on-disk matrices from an installed data package, on first access, without attaching 'Seurat' or 'projectData' to the search path and without writing to the installed package. For data package authors, it saves such an object with its lazy 'BPCells' operations and shared backing preserved, and registers it in the package's 'projectData' manifest.
 }
+\details{
+A \href{https://github.com/blaserlab/projectData}{projectData} adapter that
+restores disk-backed Seurat v5 objects (assay layers on BPCells directories)
+from an installed data package, and lets data package authors save such
+objects without losing lazy operations or shared storage.
+\itemize{
+\item \strong{Authors}: \code{\link[=save_seurat_object]{save_seurat_object()}}, \code{\link[=write_seurat_manifest]{write_seurat_manifest()}},
+and \code{\link[=seurat_storage_report]{seurat_storage_report()}} to inspect an object before saving.
+\item \strong{Loader} (used by projectData, not called directly):
+\code{\link[=projectData_loaders]{projectData_loaders()}}.
+\item \strong{Users} open objects with \code{projectData::data_attach()} and
+\code{projectData::data_get()}; this package is never attached.
+}
+
+Vignettes: \code{vignette("authoring-seurat-data", package = "projectData.Seurat")},
+\code{vignette("using-seurat-data", package = "projectData.Seurat")} and
+\code{vignette("storage", package = "projectData.Seurat")}.
+}
 \seealso{
 Useful links:
 \itemize{

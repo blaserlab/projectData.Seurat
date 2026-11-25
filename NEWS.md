@@ -1,3 +1,33 @@
+# projectData.Seurat 0.0.0.9006
+
+Phase 3: public API review, documentation and user experience. The serializer,
+the resource layout and the loader are unchanged; existing resources and
+manifests keep working.
+
+* New: `seurat_storage_report(object)` reports how many logical layers an
+  object has, how many physical BPCells directories they read, which layers
+  share each, and measured file sizes. Read-only: no values are read, no lazy
+  operation is evaluated. Its columns and the four `representation` values are
+  documented.
+* Vignettes: `authoring-seurat-data`, `using-seurat-data` and `storage`
+  (logical layers vs. physical stores vs. lazy operations, the reproducible
+  `SaveSeuratRds()` limitation with tested versions, and the supported /
+  refused table). The README has a new overview, installation, minimal
+  examples and a troubleshooting table.
+* The documentation of `save_seurat_object()` now lists the side effects and
+  the condition classes.
+* Error messages now say what to do next: wrong `package_dir`, unsupported
+  storage, unowned resources and datasets, missing or incompatible
+  dependencies (with install commands), damaged installations, manifest
+  warnings. An unwritable package directory is reported as
+  `projectData.Seurat_package_dir_error` ("write permission") instead of a
+  failure in the middle of staging. Condition classes are unchanged, except
+  that this last case is new.
+* Tests: `test-api.R` (signatures, return values, visibility, idempotence),
+  `test-storage-report.R`, `test-messages.R`.
+* `inst/examples/demo-package.R` builds the throwaway data packages used by the
+  vignettes.
+
 # projectData.Seurat 0.0.0.9005
 
 Compatibility release; no change to the resource layout or the public API.

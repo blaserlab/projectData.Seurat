@@ -38,9 +38,15 @@ jobs:
         with:
           r-version: ${{ matrix.config.r }}
           use-public-rspm: true
+      - name: Install HDF5 (BPCells compiles against it)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libhdf5-dev
+      - name: Install HDF5 (BPCells compiles against it)
+        if: runner.os == 'macOS'
+        run: brew install hdf5 pkg-config
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck, any::callr, any::pkgload, any::Seurat, any::SeuratObject, any::DelayedArray, github::bnprks/BPCells/r@v0.3.1
+          extra-packages: any::rcmdcheck, any::callr, any::pkgload, any::Seurat, any::SeuratObject, any::DelayedArray
           needs: check
       - uses: r-lib/actions/check-r-package@v2
         with:
@@ -62,7 +68,7 @@ jobs:
           use-public-rspm: true
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::rcmdcheck
+          # Suggests (BPCells is not on CRAN) are deliberately not resolved.
+          extra-packages: any::rcmdcheck, any::testthat, any::withr, any::knitr, any::rmarkdown
           dependencies: '"hard"'
-          needs: check
       - uses: r-lib/actions/check-r-package@v2

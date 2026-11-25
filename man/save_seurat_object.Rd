@@ -42,9 +42,23 @@ through the \code{projectData.Seurat::seurat} loader:
     `-- projectData/manifest.dcf     entry for <name> (created or updated)
 }\if{html}{\out{</div>}}
 
-Nothing is written to the working directory, \code{R/data.R} is never edited, and
-neither \code{object} nor its backing directories are modified.
+Nothing is written to the working directory (unless \code{package_dir} is it),
+\code{R/data.R} is never edited, and neither \code{object} nor its backing directories
+are modified.
 }
+\section{Side effects}{
+
+Under \code{package_dir} only: creates \verb{inst/extdata/<name>/} (backing copies and
+\code{object.rds}), \verb{data/<name>.rda} and the manifest entry, creates the
+\verb{inst/} and \verb{data/} directories if they do not exist, and creates and removes
+a hidden \verb{.projectData.Seurat-stage-*} directory. With \code{overwrite = TRUE} it
+replaces the previous resource and placeholder, and may remove stale manifest
+entries of this loader. It prints a short message summarizing what was written
+and whether \code{R/data.R} lacks a topic for \code{name}. Calling it again with the
+same arguments and \code{overwrite = TRUE} leaves the package in the same state
+(without \code{overwrite} it is refused, with class \code{projectData.Seurat_exists}).
+}
+
 \section{Storage is preserved, never converted}{
 
 In current Seurat, layers are not separate matrices. \code{data} is usually a
@@ -192,11 +206,34 @@ Document the dataset with a roxygen2 block in \code{R/data.R} ending in the quot
 name. This function only tells you when no such topic is found.
 }
 
+\section{Conditions}{
+
+Every error has a class, so it can be handled with \code{tryCatch()}. Besides
+\code{"error"}, the classes are:\tabular{ll}{
+   Class \tab Raised when \cr
+   \code{projectData.Seurat_package_dir_error} \tab \code{package_dir} is not an existing package source directory, or is not writable \cr
+   \code{projectData.Seurat_dependency_error} \tab SeuratObject or BPCells is missing or incompatible \cr
+   \code{projectData.Seurat_unsupported_storage} \tab the object holds storage that is refused (see above) \cr
+   \code{projectData.Seurat_backing_in_target} \tab the object's backing lies inside the resource being replaced \cr
+   \code{projectData.Seurat_exists} \tab the name exists and \code{overwrite = FALSE} \cr
+   \code{projectData.Seurat_not_owned} \tab the existing resource or placeholder cannot be shown to be this package's \cr
+   \code{projectData.Seurat_conflict} \tab the name is used by another loader's manifest entry \cr
+   \code{projectData.Seurat_manifest_error} \tab the existing manifest is unreadable or invalid \cr
+   \code{projectData.Seurat_verification_error} \tab the staged copy failed verification, or an original changed while saving \cr
+}
+
+
+Errors other than \code{projectData.Seurat_package_dir_error} also inherit
+\code{projectData.Seurat_save_error}. All of them are raised before anything is
+written, or after the previous state has been restored.
+}
+
 \examples{
 \dontrun{
 save_seurat_object(seu, "seu_main", package_dir = ".")
 }
 }
 \seealso{
-\code{\link[=write_seurat_manifest]{write_seurat_manifest()}}, \code{\link[=projectData_loaders]{projectData_loaders()}}
+\code{\link[=write_seurat_manifest]{write_seurat_manifest()}}, \code{\link[=seurat_storage_report]{seurat_storage_report()}}, \code{\link[=projectData_loaders]{projectData_loaders()}};
+\code{vignette("authoring-seurat-data", package = "projectData.Seurat")}
 }

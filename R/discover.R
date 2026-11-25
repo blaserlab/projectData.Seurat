@@ -15,7 +15,9 @@ check_package_source <- function(package_dir, call = NULL) {
     fail("`package_dir` must be a single path.")
   }
   if (!dir.exists(package_dir)) {
-    fail("`package_dir` ('", package_dir, "') is not an existing directory.")
+    fail("`package_dir` ('", package_dir, "') is not an existing directory. Give the root of ",
+         "the data package source (the directory with DESCRIPTION); the default is the ",
+         "working directory, which is '", getwd(), "'.")
   }
   root <- normalizePath(package_dir, winslash = "/", mustWork = TRUE)
   if (file.exists(file.path(root, "Meta", "package.rds"))) {
@@ -30,7 +32,8 @@ check_package_source <- function(package_dir, call = NULL) {
   }
   if (is.na(pkg)) {
     fail("'", root, "' is not an R package source directory ",
-         "(no DESCRIPTION file with a Package field).")
+         "(no DESCRIPTION file with a Package field). Set `package_dir` to the root of the ",
+         "data package source; the default is the working directory.")
   }
   root
 }

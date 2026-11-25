@@ -43,11 +43,17 @@ jobs:
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
+      - name: Install HDF5 (BPCells compiles against it)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libhdf5-dev
+      - name: Install HDF5 (BPCells compiles against it)
+        if: runner.os == 'macOS'
+        run: brew install hdf5 pkg-config
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           # `current` is the newest releases in the default library: Seurat and
           # SeuratObject from CRAN, BPCells at its latest release tag.
-          extra-packages: any::callr, any::pkgload, any::testthat, any::devtools, any::Seurat, any::SeuratObject, any::DelayedArray, github::bnprks/BPCells/r@v0.3.1
+          extra-packages: any::callr, any::pkgload, any::testthat, any::devtools, any::Seurat, any::SeuratObject, any::DelayedArray
       - name: Build the alternative library for this configuration
         if: matrix.config != 'current'
         run: Rscript tools/compat-libs.R ${{ matrix.config }}
@@ -70,9 +76,17 @@ jobs:
       - uses: r-lib/actions/setup-r@v2
         with:
           use-public-rspm: true
+      - name: Install HDF5 (BPCells compiles against it)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libhdf5-dev
+      - name: Install HDF5 (BPCells compiles against it)
+        if: runner.os == 'macOS'
+        run: brew install hdf5 pkg-config
+      - name: Point the BPCells remote at main
+        run: sed -i 's|BPCells/r@v0.3.1|BPCells/r@main|' DESCRIPTION && grep Remotes DESCRIPTION
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
-          extra-packages: any::callr, any::pkgload, any::testthat, any::devtools, any::Seurat, any::SeuratObject, any::DelayedArray, github::bnprks/BPCells/r@main
+          extra-packages: any::callr, any::pkgload, any::testthat, any::devtools, any::Seurat, any::SeuratObject, any::DelayedArray
       - name: Run the suite against BPCells main
         run: Rscript tools/compat-matrix.R bpcells_main | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Show how the API changed, if it did

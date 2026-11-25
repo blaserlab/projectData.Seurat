@@ -16,8 +16,20 @@
 #'     `-- projectData/manifest.dcf     entry for <name> (created or updated)
 #' ```
 #'
-#' Nothing is written to the working directory, `R/data.R` is never edited, and
-#' neither `object` nor its backing directories are modified.
+#' Nothing is written to the working directory (unless `package_dir` is it),
+#' `R/data.R` is never edited, and neither `object` nor its backing directories
+#' are modified.
+#'
+#' @section Side effects:
+#' Under `package_dir` only: creates `inst/extdata/<name>/` (backing copies and
+#' `object.rds`), `data/<name>.rda` and the manifest entry, creates the
+#' `inst/` and `data/` directories if they do not exist, and creates and removes
+#' a hidden `.projectData.Seurat-stage-*` directory. With `overwrite = TRUE` it
+#' replaces the previous resource and placeholder, and may remove stale manifest
+#' entries of this loader. It prints a short message summarizing what was written
+#' and whether `R/data.R` lacks a topic for `name`. Calling it again with the
+#' same arguments and `overwrite = TRUE` leaves the package in the same state
+#' (without `overwrite` it is refused, with class `projectData.Seurat_exists`).
 #'
 #' @section Storage is preserved, never converted:
 #' In current Seurat, layers are not separate matrices. `data` is usually a
@@ -151,6 +163,27 @@
 #' Document the dataset with a roxygen2 block in `R/data.R` ending in the quoted
 #' name. This function only tells you when no such topic is found.
 #'
+#' @section Conditions:
+#' Every error has a class, so it can be handled with `tryCatch()`. Besides
+#' `"error"`, the classes are:
+#'
+#' | Class | Raised when |
+#' |---|---|
+#' | `projectData.Seurat_package_dir_error` | `package_dir` is not an existing package source directory, or is not writable |
+#' | `projectData.Seurat_dependency_error` | SeuratObject or BPCells is missing or incompatible |
+#' | `projectData.Seurat_unsupported_storage` | the object holds storage that is refused (see above) |
+#' | `projectData.Seurat_backing_in_target` | the object's backing lies inside the resource being replaced |
+#' | `projectData.Seurat_exists` | the name exists and `overwrite = FALSE` |
+#' | `projectData.Seurat_not_owned` | the existing resource or placeholder cannot be shown to be this package's |
+#' | `projectData.Seurat_conflict` | the name is used by another loader's manifest entry |
+#' | `projectData.Seurat_manifest_error` | the existing manifest is unreadable or invalid |
+#' | `projectData.Seurat_verification_error` | the staged copy failed verification, or an original changed while saving |
+#'
+#' Errors other than `projectData.Seurat_package_dir_error` also inherit
+#' `projectData.Seurat_save_error`. They are raised before anything is written,
+#' or after the previous state has been restored; if restoring fails too, the
+#' message names the directory holding the previous files (see above).
+#'
 #' @param object A Seurat object with at least one BPCells directory-backed layer.
 #' @param name A single syntactically valid R name, not starting with a dot. It
 #'   names the resource directory, the placeholder, the manifest resource and
@@ -167,7 +200,8 @@
 #' \dontrun{
 #' save_seurat_object(seu, "seu_main", package_dir = ".")
 #' }
-#' @seealso [write_seurat_manifest()], [projectData_loaders()]
+#' @seealso [write_seurat_manifest()], [seurat_storage_report()], [projectData_loaders()];
+#'   `vignette("authoring-seurat-data", package = "projectData.Seurat")`
 #' @export
 save_seurat_object <- function(object, name, package_dir = ".", overwrite = FALSE) {
   call <- sys.call()
@@ -205,8 +239,13 @@ save_seurat_object <- function(object, name, package_dir = ".", overwrite = FALS
   if (length(inv$problems)) {
     fail("Cannot save Seurat object '", name, "':\n",
          paste0("  - ", inv$problems, collapse = "\n"),
-         "\n\nThe storage model of an object is never changed silently: lazy or ",
-         "unsupported representations are refused, not converted. Nothing was written.",
+         "\n\nThe storage model of an object is never changed silently: unsupported ",
+         "representations are refused, not converted. Nothing was written.\n",
+         "To fix: keep BPCells directory matrices (see BPCells::write_matrix_dir()) and ",
+         "ordinary R matrices, and remove spatial images, HDF5 or ",
+         "DelayedArray matrices and BPCells matrices stored in `misc`, `tools` or `commands`. ",
+         "A fully in-memory object needs no adapter: ship it as an ordinary .rda dataset. ",
+         "See the troubleshooting table in the projectData.Seurat README.",
          class = "projectData.Seurat_unsupported_storage")
   }
   dest <- file.path(root, "inst", "extdata", name)
@@ -245,9 +284,16 @@ save_seurat_object <- function(object, name, package_dir = ".", overwrite = FALS
   keep_stage <- FALSE
   on.exit(if (!keep_stage) unlink(stage, recursive = TRUE), add = TRUE)
   staged_resource <- file.path(stage, "inst", "extdata", name)
-  dir.create(file.path(staged_resource, backing_dir), recursive = TRUE)
-  dir.create(file.path(stage, "data"))
-  dir.create(file.path(stage, "backup"))
+  made <- suppressWarnings(c(
+    dir.create(file.path(staged_resource, backing_dir), recursive = TRUE),
+    dir.create(file.path(stage, "data")),
+    dir.create(file.path(stage, "backup"))
+  ))
+  if (!all(made)) {
+    fail("Cannot write to the package directory '", root, "' (could not create a staging ",
+         "directory in it). Check that you have write permission there and that the disk is ",
+         "not full. Nothing was written.", class = "projectData.Seurat_package_dir_error")
+  }
 
   originals_before <- lapply(inv$stores$path, snapshot_tree)
   copy_stores(inv$stores, staged_resource, fail)

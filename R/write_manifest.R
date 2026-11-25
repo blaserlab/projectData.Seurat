@@ -395,9 +395,13 @@ report_manifest_changes <- function(plan, written, warn = TRUE, except = charact
       rows <- report[report$status == status, , drop = FALSE]
       if (!nrow(rows)) next
       text <- if (identical(status, "skipped")) {
-        "Skipped saved Seurat resources (not registered):\n"
+        paste0("Skipped saved Seurat resources (not registered). A resource needs a valid ",
+               "directory and a matching data/<name>.rda placeholder; re-run ",
+               "save_seurat_object(overwrite = TRUE) from the original object to recreate both:\n")
       } else {
-        "Conflicts with existing manifest entries (left unchanged):\n"
+        paste0("Conflicts with existing manifest entries (left unchanged). Rename the resource ",
+               "or edit the other entry in inst/projectData/manifest.dcf, then run ",
+               "write_seurat_manifest() again:\n")
       }
       warning(structure(
         class = c(paste0("projectData.Seurat_", status), "warning", "condition"),

@@ -77,7 +77,13 @@ assert_stack <- function(what, abort) {
   if (length(missing)) {
     abort(paste0("Package(s) ", paste0("'", missing, "'", collapse = ", "),
                  " required to ", what, " Seurat resources are not installed. ",
-                 "See the projectData.Seurat README for installation."),
+                 "Install SeuratObject with install.packages(\"SeuratObject\") and BPCells ",
+                 "with remotes::install_github(\"bnprks/BPCells/r\")",
+                 if (identical(what, "open")) {
+                   ", then call projectData::data_retry(<collection>) to open the resource again."
+                 } else {
+                   "."
+                 }),
           "projectData.Seurat_dependency_error")
   }
   problems <- stack_contract_problems()
@@ -85,7 +91,8 @@ assert_stack <- function(what, abort) {
     abort(paste0("The installed SeuratObject/BPCells are not compatible with this version ",
                  "of projectData.Seurat (to ", what, " Seurat resources):\n",
                  paste0("  - ", problems, collapse = "\n"),
-                 "\nSee the compatibility table in the projectData.Seurat README."),
+                 "\nUse a combination from the compatibility table in the projectData.Seurat README, ",
+                 "or report this at https://github.com/blaserlab/projectData.Seurat/issues."),
           "projectData.Seurat_dependency_error")
   }
   invisible(TRUE)

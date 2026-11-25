@@ -171,7 +171,8 @@ check_save_targets <- function(root, name, overwrite, fail, manifest = manifest_
       is_recognized_placeholder(info, name)
     if (!ok) {
       fail("'data/", basename(path), "' does not hold a Seurat placeholder (it may be a ",
-           "real dataset), so it will not be replaced.", class = "projectData.Seurat_not_owned")
+           "real dataset), so it will not be replaced. Choose another `name`, or move that ",
+           "file yourself if it is no longer needed.", class = "projectData.Seurat_not_owned")
     }
   }
   if (has_resource) {
@@ -179,7 +180,8 @@ check_save_targets <- function(root, name, overwrite, fail, manifest = manifest_
     if (!verdict$owned) {
       fail("'inst/extdata/", name, "' exists but is not a saved Seurat resource that this ",
            "package can show it owns (", verdict$reason, "), so it will not be replaced. ",
-           "Nothing was written.", class = "projectData.Seurat_not_owned")
+           "Nothing was written. Choose another `name`, or move or delete that directory ",
+           "yourself if it is not needed: this package never deletes what it cannot show it wrote.", class = "projectData.Seurat_not_owned")
     }
   }
   if ((has_resource || length(candidates)) && !overwrite) {

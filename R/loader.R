@@ -103,7 +103,10 @@ validate_seurat_resource <- function(descriptor, root, context) {
   }
   problems <- resource_structure_problems(file.path(root, src))
   if (length(problems)) {
-    return(paste0("'", src, "': ", paste(problems, collapse = "; ")))
+    return(paste0("'", src, "': ", paste(problems, collapse = "; "),
+                  ". The installed data package looks damaged or incomplete: reinstall it or ",
+                  "restore the missing files, then retry (projectData::data_retry() if ",
+                  "the collection is attached, otherwise projectData::data_attach())."))
   }
   TRUE
 }
@@ -127,7 +130,9 @@ open_seurat_resource <- function(descriptor, paths, context) {
   problems <- resource_structure_problems(res_dir)
   if (length(problems)) {
     seurat_abort(paste0("Cannot open Seurat resource '", descriptor$resource,
-                        "': ", paste(problems, collapse = "; ")),
+                        "': ", paste(problems, collapse = "; "),
+                        ". The installed data package looks damaged or incomplete: reinstall it, ",
+                        "then call projectData::data_retry()."),
                  "projectData.Seurat_resource_error")
   }
   object <- readRDS(file.path(res_dir, resource_rds))
