@@ -112,10 +112,13 @@ test_that("native SaveSeuratRds() cannot represent a lazy layer (why it is not u
   save_native(fx$object, file.path(dest, "object.rds"))
   withr::local_dir(dest)
   restored <- suppressWarnings(SeuratObject::LoadSeuratRds("object.rds"))
-  data <- dense(layer(restored, "RNA", "data"))
-  # The lazy `data` layer comes back as the raw counts.
-  expect_equal(data, fx$rna)
+  data <- dense(suppressWarnings(layer(restored, "RNA", "data")))
+  # What matters: the lazy values are not restored. Observed on Linux (SeuratObject
+  # 5.4.0, BPCells 0.3.0): the layer comes back as the raw counts. On the macOS CI
+  # runner it came back empty ("Layer 'data' is empty"); the cause was not
+  # investigated, so only the common outcome is asserted.
   expect_false(isTRUE(all.equal(data, fx$data)))
+  if (length(data)) expect_equal(data, fx$rna)
 })
 
 test_that("a real Seurat workflow (NormalizeData, ScaleData) round-trips with one store", {

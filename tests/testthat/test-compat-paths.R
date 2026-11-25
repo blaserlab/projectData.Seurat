@@ -3,7 +3,9 @@
 # only a run on Windows verifies it end to end (see the README compatibility table).
 
 test_that("containment ignores case on Windows and respects it elsewhere", {
-  dir <- withr::local_tempdir("Case Dir ")
+  # Resolved up front: the children below do not exist, so is_inside() cannot
+  # resolve them, and tempdir() is a symlink on macOS and an 8.3 short name on Windows.
+  dir <- normalizePath(withr::local_tempdir("Case Dir "), winslash = "/")
   inside <- file.path(dir, "child", "file.txt")
   shouted <- file.path(toupper(dir), "child", "file.txt")
   expect_true(is_inside(inside, dir, windows = TRUE))

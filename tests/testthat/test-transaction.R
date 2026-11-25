@@ -119,7 +119,9 @@ test_that("if the rollback itself fails, the backups are kept and their location
   stage <- stage_dirs(case$pkg)
   expect_length(stage, 1)
   backup <- file.path(case$pkg, stage, "backup")
-  expect_match(conditionMessage(err), normalizePath(backup, winslash = "/"), fixed = TRUE)
+  # The message may mix separators on Windows; compare the location, not the spelling.
+  expect_match(gsub("\\", "/", conditionMessage(err), fixed = TRUE),
+               normalizePath(backup, winslash = "/"), fixed = TRUE)
   # The previous resource, intact, is in the backup directory.
   kept <- list.files(backup, full.names = TRUE)
   kept_dir <- kept[dir.exists(kept)]

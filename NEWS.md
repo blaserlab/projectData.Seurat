@@ -14,7 +14,10 @@ the loader or the public API.
   platform (no HDF5 for BPCells on Linux and macOS; `setup-r-dependencies`'
   pandoc pre-check could not resolve the BPCells `Remotes` entry). The workflows
   now install HDF5 and pandoc explicitly. They have not run in this form yet,
-  so Windows and macOS remain unverified.
+  so Windows and macOS remain unverified. The second run (commit `c45ecc2`)
+  passed on Linux (R 4.6.2 and 4.5.3) and failed on Windows (9 tests) and macOS
+  (4 tests); all failures were in test code, no package defect was found, and
+  the tests were adjusted (not yet rerun).
 * Documentation: the compatibility table records the Phase 4 reruns; the
   README states what remains unverified.
 

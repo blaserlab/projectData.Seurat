@@ -156,8 +156,10 @@ no skipped test, declared versions found) and `R CMD check`:
 | 6.0.0 | 5.4.0 | 0.3.1 | 4.3.3 | Linux (Docker, rocker/r-ver, Matrix 1.6.5) | Verified |
 | other 5.x Seurat / SeuratObject between the rows above | | 0.3.x | >= 4.1 | Linux | Expected to work |
 | any | any | any | 4.1.x - 4.2.x, 4.4.x | any | Expected to work (not run; R 4.3.3 and 4.5.2 are verified, and the package no longer relies on base R >= 4.4 features) |
-| any tested | any tested | any tested | any | Windows | Expected to work, **not verified**: BPCells 0.3.1 did compile on a GitHub Windows runner, but the test suite has not run there; Windows path rules are unit-tested on Linux only, and the permission and symbolic-link tests are skipped there |
-| any tested | any tested | any tested | any | macOS | Expected to work, **not verified**: no test run (the first GitHub run failed before tests, in dependency installation) |
+| 6.0.0 | 5.4.0 | 0.3.1 | 4.6.2 | Linux (GitHub Actions, Ubuntu 26.04) | Verified (`R CMD check`: 945 expectations, 0 failures, 0 skips) |
+| 6.0.0 | 5.4.0 | 0.3.1 | 4.5.3 | Linux (GitHub Actions, Ubuntu 26.04) | Verified (945 expectations, 0 failures, 0 skips) |
+| 6.0.0 | 5.4.0 | 0.3.1 | 4.6.2 | Windows Server 2022 (GitHub Actions) | **Not verified**: the first run completed with 9 failing tests, all traced to test code (backslash paths, temporary-directory path spelling); fixed, **not yet rerun**. 14 platform skips (POSIX permissions, symbolic links) |
+| 6.0.0 | 5.4.0 | 0.3.1 | 4.6.2 | macOS 26 arm64 (GitHub Actions) | **Not verified**: the first run completed with 4 failing tests (temporary-directory path spelling in a test; native `SaveSeuratRds()` returned an empty layer where Linux returns the raw counts); test code adjusted, **not yet rerun** |
 | any | any | BPCells with `HDF5`, anndata, in-memory or `DelayedArray` storage | any | any | Unsupported (refused before anything is written) |
 | v3/v4 `Assay` with BPCells, `SCTAssay`, spatial images | | | | | Unsupported (refused) |
 | any | < 5.0.0 | any | any | any | Unsupported (no v5 assays) |
@@ -202,8 +204,9 @@ checks above and by the `canary:` tests. Reproduce the matrix with
 * Compressed BPCells directories (`compress = TRUE`) are copied byte for byte
   and tested; in-memory BPCells matrices, HDF5, `DelayedArray` and spatial images
   are refused.
-* Only Linux has been tested; Windows and macOS are not verified (no test run
-  has completed there). On Windows,
+* Linux is verified. Windows and macOS have run once on GitHub Actions
+  (the package installed, BPCells compiled, and 941 or 849 expectations passed) but
+  with failing tests; the fixes have not been rerun, so both stay unverified. On Windows,
   files held open by a retained object may block an overwrite of the same
   resource in a source tree; this is untested.
 

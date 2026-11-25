@@ -198,8 +198,10 @@ test_that("the placeholder explains itself with base R printing alone", {
   pkg <- local_source_package()
   quiet_save(fx$object, "lazyobj", pkg)
   file <- file.path(pkg, "data/lazyobj.rda")
+  # Forward slashes: a Windows path with backslashes is not valid inside the -e string.
+  cmd_file <- normalizePath(file, winslash = "/")
   out <- system2(file.path(R.home("bin"), "Rscript"),
-                 c("--vanilla", "-e", shQuote(sprintf("load('%s'); print(lazyobj)", file))),
+                 c("--vanilla", "-e", shQuote(sprintf("load('%s'); print(lazyobj)", cmd_file))),
                  stdout = TRUE, stderr = TRUE)
   text <- paste(out, collapse = "\n")
   expect_match(text, "not the actual Seurat object", fixed = TRUE)
