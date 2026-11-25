@@ -158,8 +158,8 @@ no skipped test, declared versions found) and `R CMD check`:
 | any | any | any | 4.1.x - 4.2.x, 4.4.x | any | Expected to work (not run; R 4.3.3 and 4.5.2 are verified, and the package no longer relies on base R >= 4.4 features) |
 | 6.0.0 | 5.4.0 | 0.3.1 | 4.6.2 | Linux (GitHub Actions, Ubuntu 26.04) | Verified (`R CMD check`: 945 expectations, 0 failures, 0 skips) |
 | 6.0.0 | 5.4.0 | 0.3.1 | 4.5.3 | Linux (GitHub Actions, Ubuntu 26.04) | Verified (945 expectations, 0 failures, 0 skips) |
-| 6.0.0 | 5.4.0 | 0.3.1 | 4.6.2 | Windows Server 2022 (GitHub Actions) | **Not verified**: the first run completed with 9 failing tests, all traced to test code (backslash paths, temporary-directory path spelling); fixed, **not yet rerun**. 14 platform skips (POSIX permissions, symbolic links) |
-| 6.0.0 | 5.4.0 | 0.3.1 | 4.6.2 | macOS 26 arm64 (GitHub Actions) | **Not verified**: the first run completed with 4 failing tests (temporary-directory path spelling in a test; native `SaveSeuratRds()` returned an empty layer where Linux returns the raw counts); test code adjusted, **not yet rerun** |
+| 6.0.0 | 5.4.0 | 0.3.1 | 4.6.2 | Windows Server 2022 (GitHub Actions, commit `2ed093f`) | Verified (`R CMD check` Status OK: 858 expectations, 0 failures; 14 platform skips: POSIX permissions and symbolic links) |
+| 6.0.0 | 5.4.0 | 0.3.1 | 4.6.2 | macOS 26 arm64 (GitHub Actions, commit `2ed093f`) | Verified (944 expectations, 0 failures, 0 skips) |
 | any | any | BPCells with `HDF5`, anndata, in-memory or `DelayedArray` storage | any | any | Unsupported (refused before anything is written) |
 | v3/v4 `Assay` with BPCells, `SCTAssay`, spatial images | | | | | Unsupported (refused) |
 | any | < 5.0.0 | any | any | any | Unsupported (no v5 assays) |
@@ -204,10 +204,11 @@ checks above and by the `canary:` tests. Reproduce the matrix with
 * Compressed BPCells directories (`compress = TRUE`) are copied byte for byte
   and tested; in-memory BPCells matrices, HDF5, `DelayedArray` and spatial images
   are refused.
-* Linux is verified. Windows and macOS have run once on GitHub Actions
-  (the package installed, BPCells compiled, and 941 or 849 expectations passed) but
-  with failing tests; the fixes have not been rerun, so both stay unverified. On Windows,
-  files held open by a retained object may block an overwrite of the same
+* Linux, Windows and macOS each passed one full GitHub Actions run (commit
+  `2ed093f`, one stack: Seurat 6.0.0, SeuratObject 5.4.0, BPCells 0.3.1). Other
+  stacks were verified on Linux only, and Windows and macOS were not run with R
+  below 4.6.2. On Windows, files held open by a retained object may block an
+  overwrite of the same
   resource in a source tree; this is untested.
 
 ## Development

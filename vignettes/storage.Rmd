@@ -143,6 +143,11 @@ isTRUE(all.equal(unname(as_dense(LayerData(back, "data"))),
                  unname(as_dense(LayerData(back, "counts")))))
 ```
 
+On the macOS GitHub Actions runner (arm64, R 4.6.2, SeuratObject 5.4.0, BPCells
+0.3.1) the restored `data` layer was instead **empty** ("Layer 'data' is
+empty"); the cause was not investigated. Both outcomes are wrong, and the
+package's test asserts only that the lazy values are not restored.
+
 If your versions differ, this chunk is not run, and you should not assume the
 same behavior (or its absence) without trying it. Other observations from the
 same versions, made while developing the package: a second layer sharing a
