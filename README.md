@@ -1,6 +1,7 @@
 # projectData.Seurat
 
 <!-- badges: start -->
+[![R-CMD-check](https://github.com/blaserlab/projectData.Seurat/actions/workflows/R-CMD-check.yaml/badge.svg)](https://github.com/blaserlab/projectData.Seurat/actions/workflows/R-CMD-check.yaml)
 <!-- badges: end -->
 
 `projectData.Seurat` lets an R data package ship **Seurat v5 objects whose assay
@@ -45,17 +46,33 @@ as an ordinary `.rda` dataset; no adapter is needed.
 | BPCells HDF5/anndata, BPCells in-memory classes, `DelayedArray`/`HDF5Array`, v3 `Assay` or `SCTAssay` with BPCells, spatial images | **Refused** before anything is written |
 | Fully in-memory Seurat object | Use an ordinary `.rda` through projectData |
 
+`save_seurat_object()` requires an object with existing BPCells directory-backed matrices. It preserves supported lazy transformations and shared backing directories but does not automatically convert in-memory counts to BPCells.
+
 Unsupported storage is refused, never silently materialized or left dangling.
 `vignette("storage")` has the complete table and further limitations.
 
 ## Installation
 
 ```r
-install.packages("projectData")                     # CRAN
-install.packages(c("SeuratObject", "Seurat"))       # Seurat is only for your analysis
-remotes::install_github("bnprks/BPCells/r")         # BPCells is not on CRAN
-remotes::install_github("blaserlab/projectData.Seurat")
+# 1. projectData core (CRAN)
+install.packages("projectData")
+
+# 2. The adapter (GitHub)
+install.packages("pak")
+pak::pak("blaserlab/projectData.Seurat")
+
+# 3. Optional runtime and analysis dependencies (BPCells is GitHub-only and
+#    needs the HDF5 headers; Seurat is only for your own analysis)
+install.packages(c("SeuratObject", "Seurat"))
+pak::pak("bnprks/BPCells/r@v0.3.1")
 ```
+
+4. **A data package that uses the adapter** is installed like any package. You
+   never call `library(projectData.Seurat)`: its manifest names the adapter and
+   projectData loads it on first access.
+
+Installing the adapter alone does not install `SeuratObject` or `BPCells`. There
+is no R-universe build yet.
 
 `projectData` (>= 0.1.0) is the only hard dependency. Opening or saving a
 resource also needs `SeuratObject` (>= 5.0.0) and `BPCells`; a missing package
@@ -65,7 +82,7 @@ on exist, and that every layer it restores equals what was saved; otherwise it
 stops with an error of class `projectData.Seurat_dependency_error` or
 `projectData.Seurat_resource_error`.
 
-## Author a dataset
+## Creating a data package
 
 In the source directory of a data package (the one with `DESCRIPTION`):
 
@@ -103,7 +120,7 @@ loading the package, is `vignette("authoring-seurat-data")`.
 show it wrote; there is no `force`. Saving is staged, verified and rolled back on
 failure.
 
-## Use a dataset
+## Using a data package
 
 ``` r
 projectData::data_attach("myDataPackage")
@@ -118,7 +135,7 @@ its layers lazily from the installed directory, so **the data package must stay
 installed while the object is in use**; `data_detach()` does not delete those
 files. See `vignette("using-seurat-data")`.
 
-## Troubleshooting
+## Documentation and troubleshooting
 
 | Symptom | Cause | What to do |
 |---|---|---|
