@@ -1,8 +1,8 @@
 # Ordinary package checks on the three platforms, plus a CRAN-like check without
 # the optional Seurat stack. The first run (before the HDF5 and pandoc steps
-# existed) failed during dependency installation on every platform; the run at
-# commit 2ed093f passed on all five jobs. See the compatibility table in README.md for what has actually
-# been verified.
+# existed) failed during dependency installation on every platform; later runs
+# (2ed093f, 5ba04d6) passed on all five jobs. See the compatibility table in
+# README.md for what has actually been verified.
 on:
   push:
     branches: [main, master]

@@ -1,0 +1,13 @@
+--- a/packages.json
++++ b/packages.json
+@@ -189,6 +189,10 @@
+ 	{
+ 		"package":"projectData.monocle3",
+ 		"url":"https://github.com/blaserlab/projectData.monocle3"
++	},
++	{
++		"package":"projectData.Seurat",
++		"url":"https://github.com/blaserlab/projectData.Seurat"
+ 	}
+ 
+ ]

@@ -46,12 +46,20 @@ as an ordinary `.rda` dataset; no adapter is needed.
 | BPCells HDF5/anndata, BPCells in-memory classes, `DelayedArray`/`HDF5Array`, v3 `Assay` or `SCTAssay` with BPCells, spatial images | **Refused** before anything is written |
 | Fully in-memory Seurat object | Use an ordinary `.rda` through projectData |
 
-`save_seurat_object()` requires an object with existing BPCells directory-backed matrices. It preserves supported lazy transformations and shared backing directories but does not automatically convert in-memory counts to BPCells.
+`save_seurat_object()` requires an object with existing BPCells directory-backed
+matrices. It preserves supported lazy transformations and shared backing
+directories but does not convert in-memory counts to BPCells. Unlike
+`projectData.monocle3`, nothing is copied at open time: the object reads from the
+installed directories.
 
 Unsupported storage is refused, never silently materialized or left dangling.
 `vignette("storage")` has the complete table and further limitations.
 
 ## Installation
+
+Four separate things may need installing. `BPCells` is GitHub-only; it compiles
+C++ and needs the HDF5 headers (`libhdf5-dev` on Debian/Ubuntu,
+`brew install hdf5 pkg-config` on macOS).
 
 ```r
 # 1. projectData core (CRAN)
@@ -61,8 +69,8 @@ install.packages("projectData")
 install.packages("pak")
 pak::pak("blaserlab/projectData.Seurat")
 
-# 3. Optional runtime and analysis dependencies (BPCells is GitHub-only and
-#    needs the HDF5 headers; Seurat is only for your own analysis)
+# 3. Optional runtime and analysis dependencies (Seurat is only for your own
+#    analysis)
 install.packages(c("SeuratObject", "Seurat"))
 pak::pak("bnprks/BPCells/r@v0.3.1")
 ```
@@ -71,9 +79,7 @@ pak::pak("bnprks/BPCells/r@v0.3.1")
    never call `library(projectData.Seurat)`: its manifest names the adapter and
    projectData loads it on first access.
 
-Installing the adapter alone does not install `SeuratObject` or `BPCells`. There
-is no R-universe build yet.
-
+Installing the adapter alone does not install `SeuratObject` or `BPCells`.
 `projectData` (>= 0.1.0) is the only hard dependency. Opening or saving a
 resource also needs `SeuratObject` (>= 5.0.0) and `BPCells`; a missing package
 gives an actionable error at first access, not at registration. Instead of
@@ -81,6 +87,10 @@ pinning versions, the package checks at run time that the interfaces it relies
 on exist, and that every layer it restores equals what was saved; otherwise it
 stops with an error of class `projectData.Seurat_dependency_error` or
 `projectData.Seurat_resource_error`.
+
+The adapter uses the SeuratObject v5 assay (`Assay5`) layer architecture, which
+the tested Seurat v5 and v6 releases share; see "Compatibility". An R-universe
+build is not available yet.
 
 ## Creating a data package
 
@@ -120,6 +130,15 @@ loading the package, is `vignette("authoring-seurat-data")`.
 show it wrote; there is no `force`. Saving is staged, verified and rolled back on
 failure.
 
+The `.rda` file is a **placeholder, not the Seurat object**. It lets the dataset
+appear in `data(package = "myDataPackage")` and have help (`?my_seurat`).
+`data("my_seurat")` loads the placeholder into the global environment without
+printing anything; typing `my_seurat` then prints instructions (readable with
+base R alone), and the placeholder can mask the real object. If that happens,
+`rm(my_seurat)` and use `projectData::data_attach()` or `data_get()`. The
+placeholder must be part of the package source: if `.gitignore` excludes
+`*.rda`, add `!data/my_seurat.rda`.
+
 ## Using a data package
 
 ``` r
@@ -137,6 +156,15 @@ files. See `vignette("using-seurat-data")`.
 
 ## Documentation and troubleshooting
 
+* `vignette("authoring-seurat-data")`: distribute a disk-backed Seurat object, step by step.
+* `vignette("using-seurat-data")`: open, share and troubleshoot such objects.
+* `vignette("storage")`: logical layers, physical stores, lazy operations, the
+  native-persistence limitation, and what is supported.
+* `?save_seurat_object`, `?write_seurat_manifest`, `?seurat_storage_report`,
+  `?projectData_loaders`: reference, including condition classes.
+* projectData: `vignette("projectData", package = "projectData")` and
+  `vignette("adapters", package = "projectData")`.
+
 | Symptom | Cause | What to do |
 |---|---|---|
 | Error naming `SeuratObject` or `BPCells` as not installed | Opening and saving need them | Install them (BPCells from GitHub), then `projectData::data_retry("<collection>")` |
@@ -144,7 +172,7 @@ files. See `vignette("using-seurat-data")`.
 | Catalog shows `unavailable-loader` | The adapter package is not installed | Install `projectData.Seurat`, then `data_retry()` |
 | "missing backing directory" / "not a BPCells matrix directory" at attach or first access | Damaged or incomplete installation | Reinstall the data package (or restore the files), then `data_attach()` again, or `data_retry()` if already attached |
 | `projectData.Seurat_resource_error` mentioning a layer "not restored faithfully" | The installed BPCells restored a layer differently from what was saved | Report it with the versions; the object is refused rather than returned wrong |
-| `data("name")` prints text, not an object | The `.rda` placeholder | `rm(name)`, then `data_attach("<package>")` |
+| `name` prints instructions instead of an object after `data("name")` | `data()` loaded the `.rda` placeholder (silently), which masks the real object | `rm(name)`, then `data_attach("<package>")` |
 | `projectData.Seurat_unsupported_storage` at save | The object holds storage that is refused; the message lists every layer | Use BPCells directory matrices; remove spatial images, HDF5/`DelayedArray` matrices; or use an ordinary `.rda` |
 | `projectData.Seurat_package_dir_error` | `package_dir` is not a package source directory, is an installed package, or is not writable | Point `package_dir` at the directory with `DESCRIPTION`; check permissions and disk space |
 | `projectData.Seurat_exists` | The name is already saved | `overwrite = TRUE`, or choose another `name` |
@@ -195,17 +223,6 @@ slots); no version-specific code exists. BPCells marks `all_matrix_inputs()` as 
 checks above and by the `canary:` tests. Reproduce the matrix with
 `tools/README.md`.
 
-## Documentation
-
-* `vignette("authoring-seurat-data")`: distribute a disk-backed Seurat object, step by step.
-* `vignette("using-seurat-data")`: open, share and troubleshoot such objects.
-* `vignette("storage")`: logical layers, physical stores, lazy operations, the
-  native-persistence limitation, and what is supported.
-* `?save_seurat_object`, `?write_seurat_manifest`, `?seurat_storage_report`,
-  `?projectData_loaders`: reference, including condition classes.
-* projectData: `vignette("projectData", package = "projectData")` and
-  `vignette("adapters", package = "projectData")`.
-
 ## Limitations
 
 * Saving is staged and rolled back on failure, but it is not a filesystem
@@ -221,12 +238,12 @@ checks above and by the `canary:` tests. Reproduce the matrix with
 * Compressed BPCells directories (`compress = TRUE`) are copied byte for byte
   and tested; in-memory BPCells matrices, HDF5, `DelayedArray` and spatial images
   are refused.
-* Linux, Windows and macOS each passed one full GitHub Actions run (commit
-  `2ed093f`, one stack: Seurat 6.0.0, SeuratObject 5.4.0, BPCells 0.3.1). Other
-  stacks were verified on Linux only, and Windows and macOS were not run with R
-  below 4.6.2. On Windows, files held open by a retained object may block an
-  overwrite of the same
-  resource in a source tree; this is untested.
+* Linux, Windows and macOS each passed full GitHub Actions runs (commit
+  `2ed093f`, and all five jobs again at `5ba04d6`; one stack: Seurat 6.0.0,
+  SeuratObject 5.4.0, BPCells 0.3.1). Other stacks were verified on Linux only,
+  and Windows and macOS were not run with R below 4.6.2. On Windows, files held
+  open by a retained object may block an overwrite of the same resource in a
+  source tree; this is untested.
 
 ## Development
 

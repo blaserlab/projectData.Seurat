@@ -4,8 +4,8 @@
 # matrix itself change. Each job runs the whole test suite with
 # PROJECTDATA_SEURAT_REQUIRE_STACK=true: any skip other than the Windows-only
 # ones, any failure, or a package version other than the one declared in the
-# matrix fails the job. The first run failed during dependency installation
-# (no HDF5 step yet); this version has not run.
+# matrix fails the job. The only run so far was cancelled; this version has not
+# completed a run.
 on:
   workflow_dispatch:
   schedule:

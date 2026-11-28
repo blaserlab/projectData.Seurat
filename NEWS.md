@@ -1,3 +1,53 @@
+# projectData.Seurat 0.1.0
+
+Initial release. It summarizes the development versions 0.0.0.9001 to 0.0.0.9007,
+whose entries are kept below for reference.
+
+## Loader
+
+* `projectData_loaders()` declares the loader `projectData.Seurat::seurat`.
+  projectData loads the adapter from the manifest on first access; users never
+  call `library(projectData.Seurat)`. Registration and validation read no matrix
+  data and need neither SeuratObject nor BPCells. Opening needs both, writes
+  nothing, never changes the working directory, and reads lazily from the
+  installed directories (`needs_work_dir = FALSE`).
+* Opening is complete or fails: every restored layer is compared with what was
+  saved, and a missing or damaged backing directory is an error naming it.
+
+## Authoring
+
+* `save_seurat_object()` saves a Seurat v5 object whose assay layers are BPCells
+  `MatrixDir` matrices into a data package source tree. Each physical directory
+  is copied once; lazy layers (`NormalizeData()`, `ScaleData()`) keep their
+  queued operations over the shared directory; in-memory layers are retained.
+  Saving is staged, verified and rolled back on failure; originals are never
+  modified. Unsupported storage (HDF5, `DelayedArray`, BPCells in-memory
+  matrices, v3 assays, spatial images) is refused before anything is written.
+* `overwrite = TRUE` replaces only a resource this package can show it wrote.
+* `write_seurat_manifest()` reconciles `inst/projectData/manifest.dcf` (idempotent;
+  never deletes files; preserves other adapters' entries).
+* `seurat_storage_report()` reports logical layers, physical stores and bytes
+  without reading values.
+
+## Documentation, tests and compatibility
+
+* Three vignettes (`authoring-seurat-data`, `using-seurat-data`, `storage`).
+* The loader relies on the SeuratObject v5 assay layer architecture, shared by the
+  tested Seurat v5 and v6 releases; interfaces are detected at run time rather than
+  pinned. Tested stacks are listed in the README.
+* The full suite passes on Linux with Seurat 6.0.0 / 5.6.0 / 5.0.0 and BPCells
+  0.3.0 / 0.3.1, and in GitHub Actions on Ubuntu, macOS and Windows (Seurat 6.0.0,
+  SeuratObject 5.4.0, BPCells 0.3.1).
+
+## Known limitations
+
+* In-memory counts are not converted to BPCells; BPCells HDF5 and anndata
+  storage, `DelayedArray` and spatial images are not supported.
+* Saving is not a filesystem transaction; a killed R process can leave a hidden
+  `.projectData.Seurat-stage-*` directory.
+* Backing files are not checksummed; `all_matrix_inputs()` is an experimental
+  BPCells API. The data package must stay installed while a restored object is in use.
+
 # projectData.Seurat 0.0.0.9007
 
 Phase 4: release validation. No change to the serializer, the resource layout,
