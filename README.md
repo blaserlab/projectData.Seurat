@@ -239,7 +239,8 @@ checks above and by the `canary:` tests. Reproduce the matrix with
   and tested; in-memory BPCells matrices, HDF5, `DelayedArray` and spatial images
   are refused.
 * Linux, Windows and macOS each passed full GitHub Actions runs (commit
-  `2ed093f`, and all five jobs again at `5ba04d6`; one stack: Seurat 6.0.0,
+  `2ed093f`, and all five jobs again at `5ba04d6` and at the release commit
+  `d13c1a8`, run 46159291586; one stack: Seurat 6.0.0,
   SeuratObject 5.4.0, BPCells 0.3.1). Other stacks were verified on Linux only,
   and Windows and macOS were not run with R below 4.6.2. On Windows, files held
   open by a retained object may block an overwrite of the same resource in a

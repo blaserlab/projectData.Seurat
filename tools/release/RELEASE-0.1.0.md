@@ -64,7 +64,7 @@ which the tested Seurat v5 and v6 releases share.
 
 | Configuration | Evidence |
 |---|---|
-| Ubuntu (R 4.6.2, 4.5.3), macOS 26 arm64 and Windows Server 2022 (R 4.6.2), Seurat 6.0.0, SeuratObject 5.4.0, BPCells 0.3.1, projectData 0.1.0 | GitHub Actions R-CMD-check (`--as-cran`): run 45612239473 at `2ed093f`, and run 46070926571 at `5ba04d6` (all five jobs passed). To be repeated on the release commit. |
+| Ubuntu (R 4.6.2, 4.5.3), macOS 26 arm64 and Windows Server 2022 (R 4.6.2), Seurat 6.0.0, SeuratObject 5.4.0, BPCells 0.3.1, projectData 0.1.0 | GitHub Actions R-CMD-check (`--as-cran`): run 45612239473 at `2ed093f`, run 46070926571 at `5ba04d6`, and run 46159291586 at the release commit `d13c1a8` (all five jobs passed in each). A later docs-only commit recording this run id does not change code. |
 | Ubuntu 22.04, R 4.5.2: Seurat 6.0.0 / 5.6.0 / 5.0.0 with BPCells 0.3.0 and 0.3.1 | Local `tools/compat-matrix.R`: full suite, no skips (version 0.0.0.9006; compressed test on the primary stack only) |
 | R 4.3.3 (Docker), Seurat 6.0.0, BPCells 0.3.1 | Local, full suite, no skips |
 | BPCells `main`; `compat-matrix.yaml` on GitHub | Never completed on GitHub (one run was cancelled) |
