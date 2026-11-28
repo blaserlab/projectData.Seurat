@@ -89,8 +89,25 @@ stops with an error of class `projectData.Seurat_dependency_error` or
 `projectData.Seurat_resource_error`.
 
 The adapter uses the SeuratObject v5 assay (`Assay5`) layer architecture, which
-the tested Seurat v5 and v6 releases share; see "Compatibility". An R-universe
-build is not available yet.
+the tested Seurat v5 and v6 releases share; see "Compatibility".
+
+**Alternative: the blaserlab R-universe.** It hosts the adapter and `BPCells`
+(built from the `r/` subdirectory), so one call installs both, plus
+`SeuratObject` from CRAN. HDF5 headers are still required when packages are
+compiled from source (no Linux binary exists for every R version):
+
+``` r
+install.packages(
+  c("projectData.Seurat", "BPCells", "SeuratObject"),
+  repos = c("https://blaserlab.r-universe.dev", "https://cloud.r-project.org")
+)
+```
+
+This route was verified once, on Linux with R 4.5.2 and an empty library
+(everything compiled from source, `projectData` 0.1.0 from CRAN); the 59-check
+`tools/example-package-roundtrip.R` scenario then passed against the hosted
+source archive. Hosted binaries, macOS and Windows were not tested. See
+`tools/release/RELEASE-0.1.0.md`.
 
 ## Creating a data package
 

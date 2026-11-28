@@ -72,19 +72,27 @@ which the tested Seurat v5 and v6 releases share.
 
 ## R-universe
 
-Status: **not built; blocked while the repository is private.**
+Status: **hosted build succeeded; clean-library source install and end-to-end
+roundtrip verified on Linux R 4.5.2 (2026-11-28). Other platforms and the hosted
+binaries are not tested.**
 
-* Registry entry: `tools/release/r-universe-packages.patch` adds
-  `projectData.Seurat` to `packages.json` of `blaserlab/blaserlab.r-universe.dev`
-  (checked with `git apply --check`; the universe repository was not modified).
-  BPCells is already registered there with `"subdir": "r"`, so no BPCells entry is
-  added. `tools/release/r-universe-packages.json` holds the same entry alone.
-* R-universe builds only public repositories. Once the repository is public and
-  the patch is applied, the install would be
-  `install.packages(c("projectData.Seurat", "BPCells"), repos = "https://blaserlab.r-universe.dev")`
-  (untested); HDF5 headers are still needed wherever BPCells is compiled from
-  source. The README does not advertise this route yet.
-* Not verified: any hosted build of the adapter, or installation from the universe.
+* Registry: `blaserlab/blaserlab.r-universe.dev` commit `747e513` ("added
+  projectData.Seurat"). BPCells was already registered with `"subdir": "r"`, so
+  no BPCells entry was added. `tools/release/r-universe-packages.patch` is the
+  proposed diff (the applied commit differs only in formatting).
+* Hosted build: projectData.Seurat 0.1.0 at `d13c1a8` (the release commit),
+  status success (universe build run 46168772528). BPCells hosted: 0.3.1,
+  `5f2a5d2`, `RemoteSubdir: r`.
+* Clean-library install (empty library, repos: blaserlab universe plus CRAN;
+  `projectData.Seurat`, `BPCells`, `SeuratObject`, `Matrix` and dependencies;
+  compiled from source, about 22 minutes): `projectData.Seurat` 0.1.0,
+  `BPCells` 0.3.1, `SeuratObject` 5.4.0, `projectData` 0.1.0 installed without
+  errors.
+* End-to-end: `tools/example-package-roundtrip.R` with the hosted source tarball
+  and the clean library first on the path (Seurat 6.0.0 for authoring came from
+  the normal library): 59 checks, 0 failed.
+* Not verified: hosted binaries, macOS or Windows from the universe, and the
+  README documents the R-universe route with exactly these limits.
 
 ## Release checklist
 
